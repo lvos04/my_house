@@ -10,7 +10,7 @@ Gebruik de GitHub-release voor de alles-in-één-image (vanaf `v0.3.0`). Downloa
 |---|---|
 | Application Name | `smart-home`. |
 | Image › Repository | `ghcr.io/lvos04/my_house`. |
-| Image › Tag | Vul `<tag>@<digest>` in met de velden uit `digests.json`, voor deze release in de vorm `0.3.0@sha256:<64 hextekens>`. Accepteert het formulier alleen een losse tag, gebruik dan de exacte versietag en controleer de opgehaalde digest vóór ingebruikname. |
+| Image › Tag | Vul `<tag>@<digest>` in met de velden uit `digests.json`, voor deze release in de vorm `0.3.1@sha256:<64 hextekens>`. Accepteert het formulier alleen een losse tag, gebruik dan de exacte versietag en controleer de opgehaalde digest vóór ingebruikname. |
 | Image › Pull Policy | Kies *Pull the image if it is not already present on host*. |
 | Timezone | Kies de tijdzone van je woning. |
 | Entrypoint en Command | Gebruik als Entrypoint `/opt/venv/bin/python`. Voeg als drie afzonderlijke argumenten `-IBu`, `-m` en `shc_allinone.startpad` toe. Deze eerste start toont alleen de bij deze image horende modulenaam en blijft daarna draaien zonder de app te starten, want TrueNAS toont het log van een gestopte app niet. De healthcheck wordt in die stand rood; dat hoort zo. |
