@@ -13,7 +13,7 @@ Gebruik de GitHub-release voor de alles-in-één-image (vanaf `v0.3.0`). Downloa
 | Image › Tag | Vul `<tag>@<digest>` in met de velden uit `digests.json`, voor deze release in de vorm `0.3.0@sha256:<64 hextekens>`. Accepteert het formulier alleen een losse tag, gebruik dan de exacte versietag en controleer de opgehaalde digest vóór ingebruikname. |
 | Image › Pull Policy | Kies *Pull the image if it is not already present on host*. |
 | Timezone | Kies de tijdzone van je woning. |
-| Entrypoint en Command | Gebruik als Entrypoint `/opt/venv/bin/python`. Voeg als drie afzonderlijke argumenten `-IBu`, `-m` en `shc_allinone.startpad` toe. Deze eerste start toont alleen de bij deze image horende modulenaam en sluit af. |
+| Entrypoint en Command | Gebruik als Entrypoint `/opt/venv/bin/python`. Voeg als drie afzonderlijke argumenten `-IBu`, `-m` en `shc_allinone.startpad` toe. Deze eerste start toont alleen de bij deze image horende modulenaam en blijft daarna draaien zonder de app te starten, want TrueNAS toont het log van een gestopte app niet. De healthcheck wordt in die stand rood; dat hoort zo. |
 | Environment Variables | Laat leeg bij de basisinstallatie. De app maakt zelf haar sleutels op de eigen dataset. Vul desgewenst `HUB_URL` in als webadres voor de link ‘Terug naar de Hub’. Laat `HUB_ENROLLMENT_TOKEN` en `HUB_KEY_FINGERPRINT` weg. Deze versie ondersteunt geen automatische Hub-koppeling via het formulier. |
 | Restart Policy | Kies voor het opvragen van de modulenaam **No**. Kies na het vastleggen van de naam **Unless Stopped**. |
 | Disable Builtin Healthcheck, TTY en Stdin | Laat alle drie uit. |
@@ -43,8 +43,8 @@ Het manifest laat de apparatenlijst leeg omdat de standaard alleen vaste hostapp
 
 ## Opslaan en controleren
 
-1. Sla het formulier op. Lees in het logboek de ene naam die begint met `shc_allinone.start_`. Open **Edit**, vervang het laatste argument `shc_allinone.startpad` door die volledige naam, zet **Restart Policy** op **Unless Stopped** en sla opnieuw op. Leg de modulenaam bij de tag en digest vast. Zo blijft de worker aan de bedoelde softwareversie gebonden.
-2. Vergelijk de opgehaalde digest voor deze repository met het releasebewijs (teruglezing via `app.image.query`, veld `repo_digests`). Wacht bij een ontbrekende of afwijkende digest met ingebruikname. Controleer de ingebouwde healthcheck en open de portal. De HTTP-monitor verwacht op `/readyz` status 200, met een time-out van 8 seconden en een interval van 60 seconden. Bij een fout open je het opstartlog.
+1. Sla het formulier op. Lees in **Workloads → View Logs** de ene naam die begint met `shc_allinone.start_`. Open **Update**, vervang het laatste argument `shc_allinone.startpad` door die volledige naam, zet **Restart Policy** op **Unless Stopped** en sla opnieuw op. Leg de modulenaam bij de tag en digest vast. Zo blijft de worker aan de bedoelde softwareversie gebonden.
+2. Vergelijk de opgehaalde digest voor deze repository met het releasebewijs (teruglezing via `app.image.query`, veld `repo_digests`). Wacht bij een ontbrekende of afwijkende digest met ingebruikname. Controleer de ingebouwde healthcheck en open de portal. De HTTP-monitor verwacht op `/readyz` status 200, met een time-out van 8 seconden en een interval van 60 seconden. Bij een fout open je het opstartlog. Mislukt de start, dan staat de oorzaak in het log en blijft de container nog 60 seconden draaien, zodat je die regel in **Workloads → View Logs** kunt lezen.
 3. Maak op het vertrouwde netwerk direct de eerste beheerder en woning aan. Controleer dat je opnieuw kunt aanmelden. Open **Systeem › Installatiewizard** en stel onder **Systeem › Back-ups en bewaren** de volledige versleutelde back-up in. Leg met de beheerder vast hoeveel gegevensverlies (RPO) en hersteltijd (RTO) aanvaardbaar zijn (D16).
 
 ## Updaten en terugdraaien

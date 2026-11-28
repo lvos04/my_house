@@ -3,6 +3,9 @@
 import ctypes
 import errno
 import os
+import signal
+import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -73,3 +76,17 @@ def http_status(url: str) -> int:
         return error.code
     except (OSError, TimeoutError):
         return 0
+
+
+def blijf_zichtbaar(code: int, seconden: float | None = 60) -> int:
+    """TrueNAS toont het log van een gestopte app niet. Als PID 1 blijft de container daarom nog even staan
+    (None: tot hij wordt gestopt); SIGTERM en SIGINT beëindigen het wachten direct met dezelfde code."""
+    if os.getpid() != 1:
+        return code
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: sys.exit(code))
+    if seconden is None:
+        while True:
+            signal.pause()
+    time.sleep(seconden)
+    return code
