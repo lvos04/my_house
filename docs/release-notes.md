@@ -10,6 +10,10 @@ Smart Home Control: één lokale app voor Hue, Gree-airco, HomeWizard en Zigbee,
 - **GitHub-release vanaf 0.3.0.** Gebruik de releasebijlage `digests.json` voor de vaste tag en digest van de alles-in-één-image. De bijbehorende pakketlijst staat in `sbom.spdx.json`. [Custom App-formulier](../deploy/truenas/CUSTOM_APP.md)
 - **Android bij een release met APK.** Download de bijgevoegde APK en installeer die (toestaan: *installeren uit onbekende bron*). Koppel via **Account › Telefoons** in de web-app. Had je de testversie 0.1.0 met de tijdelijke sleutel? Verwijder die eerst en koppel opnieuw.
 
+## Wat is er nieuw in 0.3.1
+
+- **Start onder TrueNAS zichtbaar:** de eerste start met `shc_allinone.startpad` blijft draaien, zodat de modulenaam in **Workloads → View Logs** leesbaar is. Een mislukte start blijft 60 seconden staan met de oorzaak in het log. Bijwerken vanaf 0.3.0: zet bij **Update** de Tag op de nieuwe versie; datasets en instellingen blijven gelijk.
+
 ## Wat is er nieuw in 0.2.0
 
 - **Installatie:** installatiewizard (`/installatie`) met controles vooraf, een helppagina per fabrikant (`/help`), en een formulier *Woning aanmaken* als er nog geen woning is. Thuis inloggen en live-updates werken ook met de tunnel aan.
