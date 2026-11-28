@@ -565,6 +565,8 @@ asyncio.run(check())
         self.exec(name, *PYTHON, "-c", check, "schrijf", content=value)
         self.exec(name, "mv", "/appdata/secrets/app-key", "/appdata/secrets/app-key.proef")
         docker("restart", name, "--time", "10")
+        within(lambda: b"stopt over 60 seconden" in self.logs(name), "Ontbrekende sleutel zonder melding")
+        docker("stop", "--time", "30", name, timeout=60)
         assert docker("wait", name).stdout.strip() == b"1"
         assert b"app-key" in self.logs(name)
         restore = """
