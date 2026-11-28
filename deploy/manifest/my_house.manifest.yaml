@@ -10,8 +10,8 @@ install:
   method: custom_app
 image:
   repository: ghcr.io/lvos04/my_house
-  tag: "0.3.0"
-  digest: sha256:cf3ad1227e57cf70a5f21577e71a79b64c77f6446652ac1bf6bff27e994e1047
+  tag: "0.3.1"
+  digest: sha256:b8185d8c5fb4af4ab2a69d692e44a70d5ce81e77766e6aeca7fb6f8681512258
 custom_app:
   storage:
     - name: appdata

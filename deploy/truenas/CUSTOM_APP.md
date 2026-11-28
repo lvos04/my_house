@@ -2,7 +2,7 @@
 
 Open in TrueNAS **Apps › Discover Apps › Custom App**. Eén image bevat de webinterface, API, worker, database en broker. Voor de eerste installatie heb je een lege, eigen dataset, een vrije hostpoort en de vaste tag en digest van de gepubliceerde alles-in-één-image nodig.
 
-De alles-in-één-image voor release `v0.3.0` staat op het openbare GHCR. Download `digests.json` bij de release. Controleer dat `app_id` gelijk is aan `smart-home` en dat `image`, `tag` en `digest` overeenkomen met het manifest. [Release v0.3.0](https://github.com/lvos04/my_house/releases/tag/v0.3.0) · [Manifest van my_house](../manifest/my_house.manifest.yaml)
+De alles-in-één-image voor release `v0.3.1` staat op het openbare GHCR. Download `digests.json` bij de release. Controleer dat `app_id` gelijk is aan `smart-home` en dat `image`, `tag` en `digest` overeenkomen met het manifest. [Release v0.3.1](https://github.com/lvos04/my_house/releases/tag/v0.3.1) · [Manifest van my_house](../manifest/my_house.manifest.yaml)
 
 ## Naam, image en container
 
@@ -10,7 +10,7 @@ De alles-in-één-image voor release `v0.3.0` staat op het openbare GHCR. Downlo
 |---|---|
 | Application Name | `smart-home`. |
 | Image › Repository | `ghcr.io/lvos04/my_house`. |
-| Image › Tag | Vul `0.3.0@sha256:cf3ad1227e57cf70a5f21577e71a79b64c77f6446652ac1bf6bff27e994e1047` in. Accepteert het formulier alleen een losse tag, vul dan `0.3.0` in. Controleer de opgehaalde digest vóór ingebruikname volgens **Opslaan en controleren**. |
+| Image › Tag | Vul `0.3.1@sha256:b8185d8c5fb4af4ab2a69d692e44a70d5ce81e77766e6aeca7fb6f8681512258` in. Accepteert het formulier alleen een losse tag, vul dan `0.3.1` in. Controleer de opgehaalde digest vóór ingebruikname volgens **Opslaan en controleren**. |
 | Image › Pull Policy | Kies *Pull the image if it is not already present on host*. |
 | Timezone | Kies de tijdzone van je woning. |
 | Entrypoint en Command | Gebruik als Entrypoint `/opt/venv/bin/python`. Voeg als drie afzonderlijke argumenten `-IBu`, `-m` en `shc_allinone.startpad` toe. Deze eerste start toont alleen de bij deze image horende modulenaam en blijft daarna draaien zonder de app te starten, want TrueNAS toont het log van een gestopte app niet. De healthcheck wordt in die stand rood; dat hoort zo. |
