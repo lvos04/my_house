@@ -355,11 +355,38 @@ class Trial:
 
         self.healthcheck_rights(name, root=root)
 
+    def startmodule(self):
+        """Eerste start uit CUSTOM_APP.md: de naam staat in het log en de container blijft draaien, want TrueNAS toont
+        het log van een gestopte app niet. Stoppen eindigt direct."""
+        naam = self.container("startpad", user=None, entrypoint=(*PYTHON, "-m", "shc_allinone.startpad"))
+        patroon = rb"shc_allinone\.start_[0-9a-f]{64}"
+        regel = within(lambda: re.search(patroon, self.logs(naam)), "Geen startmodule in het log")
+        time.sleep(5)
+        assert self.state(naam).startswith("running"), self.state(naam)
+        begin = time.monotonic()
+        docker("stop", "--time", "30", naam, timeout=60)
+        assert time.monotonic() - begin < 10
+        return regel.group(0).decode()
+
+    def truenas_preset(self):
+        """Lege opslag zoals de TrueNAS-datasetpreset Apps (568:568, groep schrijft). Eerst zoals het formulier (root,
+        Docker-standaardcapabilities, geen no-new-privileges), daarna als 568:568 zonder capabilities: beide healthy."""
+        volume = self.storage("truenas-apps")
+        docker("run", "--rm", "--network", "none", "--user", "0", "--entrypoint", "/bin/sh",
+               "--mount", f"type=volume,source={volume},target=/appdata", self.image,
+               "-ec", "chown 568:568 /appdata && chmod 0770 /appdata", timeout=120)
+        for label, user, options in (
+            ("truenas-root", None, ()),
+            ("truenas-568", "568:568", ("--cap-drop", "ALL", "--security-opt", "no-new-privileges")),
+        ):
+            naam = self.container(label, volume, user=user, options=options)
+            self.healthy(naam)
+            docker("stop", naam)
+        print("Datasetpreset Apps: healthy als root en als 568:568 zonder capabilities.", flush=True)
+
     def formulier(self):
         versie = (Path(__file__).resolve().parents[2] / "VERSION").read_text().strip()
-        module = docker("run", "--rm", "--network", "none", "--entrypoint", PYTHON[0], self.image,
-                        PYTHON[1], "-m", "shc_allinone.startpad").stdout.decode().strip()
-        assert re.fullmatch(r"shc_allinone\.start_[0-9a-f]{64}", module)
+        module = self.startmodule()
         volume = self.storage("appdata")
         clusters = []
         for stap in ("installatie", "herstart"):
@@ -792,8 +819,13 @@ assert http_status(base + "/readyz") == 503
         assert docker("wait", no_capability).stdout.strip() == b"1"
         assert b"rechtenwissel" in self.logs(no_capability)
         bad_storage = self.container("geen-opslag", user="568", options=("--read-only",))
-        assert docker("wait", bad_storage).stdout.strip() == b"1"
+        within(lambda: b"stopt over 60 seconden" in self.logs(bad_storage), "Startfout zonder melding")
         assert b"schrijfbaar" in self.logs(bad_storage)
+        # TrueNAS toont het log alleen zolang de container draait; stoppen eindigt het wachten direct.
+        time.sleep(5)
+        assert self.state(bad_storage).startswith("running"), self.state(bad_storage)
+        docker("stop", "--time", "30", bad_storage, timeout=60)
+        assert docker("wait", bad_storage).stdout.strip() == b"1"
 
 
 def main():
@@ -807,6 +839,8 @@ def main():
             trial.formulier()
             return
         trial.refusals()
+        trial.startmodule()
+        trial.truenas_preset()
         trial.interrupted_first_start()
         trial.incomplete_zigbee_storage()
         trial.installed(root=True)

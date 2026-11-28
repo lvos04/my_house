@@ -37,6 +37,41 @@ class HealthcheckTest(unittest.TestCase):
                 self.assertFalse(healthcheck.healthy(alive))
 
 
+class ZichtbareStartfoutTest(unittest.TestCase):
+    """TrueNAS toont het log van een gestopte app niet: een mislukte start blijft als PID 1 nog 60 s staan."""
+
+    def proef(self, uitkomst, pid=1):
+        with (
+            patch.object(supervisor, "main", side_effect=[uitkomst] if isinstance(uitkomst, Exception) else None,
+                         return_value=uitkomst),
+            patch.object(supervisor.runtime.os, "getpid", return_value=pid),
+            patch.object(supervisor.runtime.signal, "signal"),
+            patch.object(supervisor.runtime.time, "sleep") as sleep,
+            contextlib.redirect_stderr(io.StringIO()) as log,
+        ):
+            return supervisor.start(), sleep, log.getvalue()
+
+    def test_fout_wordt_gemeld_en_blijft_60_seconden_staan(self):
+        code, sleep, log = self.proef(1)
+        self.assertEqual(code, 1)
+        sleep.assert_called_once_with(60)
+        self.assertIn("stopt over 60 seconden", log)
+
+    def test_onverwachte_fout_heeft_ook_een_nederlandse_regel(self):
+        code, sleep, log = self.proef(RuntimeError("geheim"))
+        self.assertEqual(code, 1)
+        sleep.assert_called_once_with(60)
+        self.assertIn("onverwachte fout (RuntimeError)", log)
+        self.assertNotIn("geheim", log)
+
+    def test_gewone_stop_en_geen_pid_1_wachten_niet(self):
+        self.assertEqual(self.proef(0)[0], 0)
+        self.proef(0)[1].assert_not_called()
+        code, sleep, _ = self.proef(1, pid=7)
+        self.assertEqual(code, 1)
+        sleep.assert_not_called()
+
+
 class OpslagTest(unittest.TestCase):
     def test_geheim_behoudt_bytes_na_herstart(self):
         with tempfile.TemporaryDirectory() as directory:

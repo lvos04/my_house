@@ -445,5 +445,16 @@ def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
             os.close(storage_fd)
 
 
+def start() -> int:
+    try:
+        code = main()
+    except Exception as error:  # noqa: BLE001 - elke onverwachte fout moet in het log staan
+        log(f"Opstarten mislukt door een onverwachte fout ({type(error).__name__}).")
+        code = 1
+    if code:
+        log("De container stopt over 60 seconden, zodat TrueNAS deze melding kan tonen.")
+    return runtime.blijf_zichtbaar(code) if code else 0
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(start())
