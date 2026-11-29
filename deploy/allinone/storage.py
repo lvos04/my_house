@@ -1,12 +1,14 @@
 """Ingebruikname van appdata met behoud van bestaande waarden."""
 
 import base64
+import errno
 import fcntl
 import hashlib
 import os
 import re
 import secrets
 import stat
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
@@ -26,6 +28,20 @@ SNAPSHOT_HERSTEL = (
 )
 INCOMPLETE = f"De bestaande database is onvolledig. {SNAPSHOT_HERSTEL}"
 PENDING_PREFIX = ".nieuw-"
+# TrueNAS-ZFS (acltype NFSv4): vijf getallen per regel; een lege waarde schrijven is Strip ACL.
+NFS4_ACL = "system.nfs4_acl_xdr"
+ADMIN_GID = 544  # builtin_administrators
+# READ_ATTRIBUTES, READ_NAMED_ATTRS, READ_ACL, SYNCHRONIZE: ZFS geeft dit group@ en everyone@ in elke triviale
+# ACL (acl_trivial_access_masks), ook bij 0600. Het geeft geen toegang tot de inhoud.
+METADATA = 0x120088
+INHERIT_FLAGS = 0x0F  # FILE_, DIRECTORY_, NO_PROPAGATE_ en INHERIT_ONLY_ACE
+SPECIAL = {1: "owner@", 2: "group@", 3: "everyone@"}
+RECHTEN_HERSTEL = (
+    "Herstel: eigenaar 568:568, modus 0600 (map secrets 0700) en geen ACL-regel die anderen dan apps (568), "
+    "root of builtin_administrators toegang geeft. Start de app daarvoor eenmalig zonder Custom User: dan zet de "
+    "app dit zelf goed. Of kies in TrueNAS bij de dataset Edit Permissions → Strip ACL en zet daarna in de shell "
+    "chown 568:568 en chmod 600 op dit bestand (/appdata is de datasetmap)."
+)
 
 
 def check_layout(data: Path) -> bool:
@@ -146,7 +162,19 @@ def directory(path: Path) -> None:
     path.mkdir(mode=0o700, exist_ok=True)
     if not stat.S_ISDIR(path.lstat().st_mode):
         raise ValueError(f"De opslagmap {path.name} is geen gewone map.")
-    path.chmod(0o700)
+    try:
+        path.chmod(0o700)
+    except PermissionError:
+        # ZFS met aclmode restricted weigert chmod bij een uitgebreide NFSv4-ACL; die volstaat als ze privé is.
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            acl = nfs4_acl(fd)
+            reason = acl_refusal(acl, os.fstat(fd)) if acl is not None else "chmod is geweigerd"
+        finally:
+            os.close(fd)
+        if reason:
+            message = f"De map {path} kan niet op modus 0700 worden gezet: {reason}."
+            raise ValueError(f"{message} {RECHTEN_HERSTEL}") from None
 
 
 def sync_directory(path: Path) -> None:
@@ -175,9 +203,9 @@ def create_once(path: Path, content: bytes) -> None:
 
 def read_private(path: Path, limit: int = 4096) -> str:
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as source:
-        info = os.fstat(source.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
-            raise ValueError(f"De bestandsrechten van {path.name} zijn ongeldig.")
+        reason = private_refusal(source.fileno())
+        if reason:
+            raise ValueError(f"De bestandsrechten van {path} zijn ongeldig: {reason}. {RECHTEN_HERSTEL}")
         try:
             raw = source.read(limit + 1)
         except UnicodeError:
@@ -186,6 +214,97 @@ def read_private(path: Path, limit: int = 4096) -> str:
     if not value or len(raw) > limit:
         raise ValueError(f"De inhoud van {path.name} is ongeldig.")
     return value
+
+
+def nfs4_acl(fd: int) -> bytes | None:
+    try:
+        return os.getxattr(fd, NFS4_ACL)
+    except OSError as error:
+        if error.errno in (errno.ENODATA, errno.EOPNOTSUPP):
+            return None  # Geen NFSv4-dataset: alleen de Unix-modus telt (een POSIX-ACL valt onder de groepsbits).
+        raise
+
+
+def acl_entries(data: bytes) -> list[tuple[int, int, int, int, int]]:
+    if len(data) < 8 or len(data) != 8 + 20 * struct.unpack_from(">II", data)[1]:
+        raise ValueError("onbekende ACL-lengte")
+    return list(struct.iter_unpack(">5I", data[8:]))
+
+
+def acl_refusal(data: bytes, info: os.stat_result) -> str | None:
+    """Toegestaan: meer dan metadata alleen voor de app-gebruiker (eigenaar), root en builtin_administrators.
+    DENY-regels beperken alleen en regels die uitsluitend overerven gelden niet voor dit object."""
+    try:
+        entries = acl_entries(data)
+    except ValueError:
+        return "de NFSv4-ACL is onleesbaar"
+    for kind, flags, special, mask, who in entries:
+        if kind != 0 or flags & 0x08 or not mask & ~METADATA:
+            continue
+        if special:
+            name = SPECIAL.get(who, "een onbekende speciale partij")
+            party = {1: ("gebruiker", info.st_uid), 2: ("groep", info.st_gid)}.get(who)
+        else:
+            party = ("groep" if flags & 0x40 else "gebruiker", who)
+            name = f"{party[0]} {who}"
+        # De aanroeper bewijst dat de eigenaar de app-gebruiker 568 is.
+        if party not in {("gebruiker", info.st_uid), ("gebruiker", 0), ("groep", ADMIN_GID)}:
+            return f"de NFSv4-ACL geeft {name} toegang (masker {mask:#x})"
+    return None
+
+
+def private_refusal(fd: int) -> str | None:
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode):
+        return "het is geen gewoon bestand"
+    if info.st_uid != os.geteuid():
+        return f"eigenaar is {info.st_uid} in plaats van {os.geteuid()}"
+    try:
+        acl = nfs4_acl(fd)
+    except OSError:
+        return "de NFSv4-ACL is niet leesbaar"
+    if acl is not None:
+        return acl_refusal(acl, info)
+    mode = stat.S_IMODE(info.st_mode)
+    return f"modus {mode:04o} geeft groep of anderen toegang" if mode & 0o077 else None
+
+
+def strip_acls(data: Path) -> list[str]:
+    """Rootfase: breng een te ruime NFSv4-ACL (zoals die van de datasetpreset Apps) terug tot de Unix-modus,
+    voor /appdata, de kernmappen en de bestanden in secrets. Nieuwe bestanden erven dan niets meer."""
+    changed = []
+    secret_dir = data / "secrets"
+    paths = [data, *(data / name for name in (*CORE_DIRS, FIRST_START))]
+    if secret_dir.is_dir() and not secret_dir.is_symlink():
+        paths += sorted(secret_dir.iterdir())
+    for path in paths:
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            if error.errno == errno.ELOOP:
+                continue  # Symlinks volgt de app niet; de controles hierna weigeren ze.
+            raise
+        try:
+            info = os.fstat(fd)
+            secret = path.parent == secret_dir and stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            acl = nfs4_acl(fd) if secret or stat.S_ISDIR(info.st_mode) else None
+            reason = acl_refusal(acl, info) if acl is not None else None
+            if not reason:
+                continue
+            try:
+                trivial = all(special and not flags & INHERIT_FLAGS for _, flags, special, _, _ in acl_entries(acl))
+            except ValueError:
+                trivial = False
+            if not trivial:
+                os.setxattr(fd, NFS4_ACL, b"")  # Als root met CAP_FOWNER; houdt de huidige modus aan.
+                changed.append(f"NFSv4-ACL van {path} teruggebracht tot de Unix-modus ({reason}).")
+            if secret:
+                os.fchmod(fd, 0o600)  # Na Strip ACL is de ACL triviaal, dus ook aclmode restricted staat dit toe.
+        finally:
+            os.close(fd)
+    return changed
 
 
 def password(path: Path) -> str:

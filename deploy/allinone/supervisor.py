@@ -24,6 +24,7 @@ from .storage import (
     prepare_secrets,
     prepare_web,
     prepare_zigbee,
+    strip_acls,
     sync_directory,
     transfer_ownership,
 )
@@ -396,6 +397,8 @@ def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
             raise StartFout("De voorbereiding vereist een kopie van een bestaande installatie.")
         if root:
             transfer_ownership(DATA)
+            for message in strip_acls(DATA):
+                log(message)
         if offline_fallback:
             drop_privileges()
             supervisor.database()

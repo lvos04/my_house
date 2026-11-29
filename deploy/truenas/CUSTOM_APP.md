@@ -33,7 +33,7 @@ Het manifest laat de apparatenlijst leeg omdat de standaard alleen vaste hostapp
 | Veld in het formulier | Wat je invult |
 |---|---|
 | Privileged en Capabilities | Laat Privileged uit en de lijst met extra capabilities leeg. |
-| Custom User | Laat uit voor de standaardstart van de image. De bewaker bereidt de eigen opslag voor en laat de diensten als gebruiker en groep 568 draaien. |
+| Custom User | Laat uit voor de standaardstart van de image. De bewaker bereidt de eigen opslag voor en laat de diensten als gebruiker en groep 568 draaien. Bij de datasetpreset Apps (NFSv4-ACL) brengt de bewaker de ACL van `/appdata`, de kernmappen en de bestanden in `secrets` terug tot de Unix-modus, zoals **Strip ACL**. Dan erven nieuwe sleutels geen leesrecht voor `builtin_users` of anderen. De sleutels krijgen modus 0600. Met Custom User aan kan de app dat niet; de melding in het log noemt dan het pad en de herstelstap. |
 | Host Network en Ports | Laat Host Network uit. Voeg één TCP-poort toe met **Container Port** `8080` en **Host Port** `8088` als die vrij is (D03). Kies bij een conflict een vrije hostpoort. PostgreSQL en MQTT blijven intern. |
 | Networks en Custom DNS | Laat de standaardinstellingen staan. |
 | Portals | Naam `Smart Home Control`, schema `http`, gekozen hostpoort en pad `/`. |
