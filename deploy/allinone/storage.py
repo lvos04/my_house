@@ -35,6 +35,7 @@ ADMIN_GID = 544  # builtin_administrators
 # ACL (acl_trivial_access_masks), ook bij 0600. Het geeft geen toegang tot de inhoud.
 METADATA = 0x120088
 INHERIT_FLAGS = 0x0F  # FILE_, DIRECTORY_, NO_PROPAGATE_ en INHERIT_ONLY_ACE
+ACE_FLAGS = INHERIT_FLAGS | 0x40 | 0x80  # plus IDENTIFIER_GROUP en INHERITED: NFS41_FLAGS in zpl_xattr.c
 SPECIAL = {1: "owner@", 2: "group@", 3: "everyone@"}
 RECHTEN_HERSTEL = (
     "Herstel: eigenaar 568:568, modus 0600 (map secrets 0700) en geen ACL-regel die anderen dan apps (568), "
@@ -233,13 +234,16 @@ def acl_entries(data: bytes) -> list[tuple[int, int, int, int, int]]:
 
 def acl_refusal(data: bytes, info: os.stat_result) -> str | None:
     """Toegestaan: meer dan metadata alleen voor de app-gebruiker (eigenaar), root en builtin_administrators.
-    DENY-regels beperken alleen en regels die uitsluitend overerven gelden niet voor dit object."""
+    Zoals zfs_zaccess_aces_check: elk type behalve DENY geeft toegang (ook AUDIT en ALARM) en INHERIT_ONLY
+    geldt alleen bij een map niet voor het object zelf. Een onbekend type of onbekende vlag wordt geweigerd."""
     try:
         entries = acl_entries(data)
     except ValueError:
         return "de NFSv4-ACL is onleesbaar"
     for kind, flags, special, mask, who in entries:
-        if kind != 0 or flags & 0x08 or not mask & ~METADATA:
+        if kind > 3 or flags & ~ACE_FLAGS or special & ~1:
+            return f"de NFSv4-ACL bevat een onbekend regeltype of onbekende vlag (type {kind}, vlaggen {flags:#x})"
+        if kind == 1 or (flags & 0x08 and stat.S_ISDIR(info.st_mode)) or not mask & ~METADATA:
             continue
         if special:
             name = SPECIAL.get(who, "een onbekende speciale partij")
@@ -273,6 +277,7 @@ def strip_acls(data: Path) -> list[str]:
     """Rootfase: breng een te ruime NFSv4-ACL (zoals die van de datasetpreset Apps) terug tot de Unix-modus,
     voor /appdata, de kernmappen en de bestanden in secrets. Nieuwe bestanden erven dan niets meer."""
     changed = []
+    device = data.stat().st_dev
     secret_dir = data / "secrets"
     paths = [data, *(data / name for name in (*CORE_DIRS, FIRST_START))]
     if secret_dir.is_dir() and not secret_dir.is_symlink():
@@ -288,13 +293,16 @@ def strip_acls(data: Path) -> list[str]:
             raise
         try:
             info = os.fstat(fd)
+            if info.st_dev != device:
+                continue  # Een geneste mount (andere dataset) laat de app staan, net als transfer_ownership.
             secret = path.parent == secret_dir and stat.S_ISREG(info.st_mode) and info.st_nlink == 1
             acl = nfs4_acl(fd) if secret or stat.S_ISDIR(info.st_mode) else None
             reason = acl_refusal(acl, info) if acl is not None else None
             if not reason:
                 continue
             try:
-                trivial = all(special and not flags & INHERIT_FLAGS for _, flags, special, _, _ in acl_entries(acl))
+                trivial = all(kind in (0, 1) and special and not flags & INHERIT_FLAGS
+                              for kind, flags, special, _, _ in acl_entries(acl))
             except ValueError:
                 trivial = False
             if not trivial:

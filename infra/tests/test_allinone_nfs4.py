@@ -183,6 +183,31 @@ class PresetAppsTest(unittest.TestCase):
             self.assertEqual([e[4] for e in zfs.entries(str(key))], [OWNER, APP])
             self.assertTrue(storage.password(key))
 
+    def test_strip_acl_daalt_niet_af_in_een_geneste_mount(self):
+        with tempfile.TemporaryDirectory() as d, NagebootsteZfs().actief() as zfs:
+            data = Path(d)
+            for name in ("backups", "secrets"):
+                (data / name).mkdir()
+            (data / "secrets/app-key").write_text("k" * 40)
+            nested = {os.stat(data / name).st_ino for name in ("backups", "secrets", "secrets/app-key")}
+            for name in ("backups", "secrets/app-key"):
+                zfs.set(data / name, preset_apps())
+                info = os.stat(data / name)
+                zfs.acls[(info.st_dev + 1, info.st_ino)] = preset_apps()  # dezelfde ACL onder het nagebootste st_dev
+            real = os.fstat
+
+            def fstat(fd):
+                info = real(fd)  # Nagebootst: backups en secrets zijn wortels van een andere dataset.
+                if info.st_ino not in nested:
+                    return info
+                return os.stat_result((info.st_mode, info.st_ino, info.st_dev + 1, *info[3:10]))
+
+            with patch.object(os, "fstat", fstat):
+                messages = storage.strip_acls(data)
+            self.assertFalse(any("backups" in m or "app-key" in m for m in messages), messages)
+            self.assertTrue(zfs.entries(str(data / "backups")))
+            self.assertTrue(zfs.entries(str(data / "secrets/app-key")))
+
     def test_strip_acl_laat_0600_en_0700_toe(self):
         for mode in (0o600, 0o700, 0o400):
             with self.subTest(mode=oct(mode)), tempfile.TemporaryDirectory() as d, NagebootsteZfs().actief():
@@ -214,13 +239,35 @@ class AclRegelsTest(unittest.TestCase):
             "builtin_administrators": [ace(OWNER, FULL, special=True), ace(544, FULL, GROUP)],
             "alleen metadata voor anderen": [ace(OWNER, FULL, special=True), ace(EVERYONE, 0x120088, special=True)],
             "DENY beperkt alleen": [ace(EVERYONE, FULL, special=True, kind=1), ace(OWNER, FULL, special=True)],
-            "alleen overerven": [
-                ace(OWNER, FULL, special=True), ace(EVERYONE, FULL, INHERIT | INHERIT_ONLY, special=True),
-            ],
         }
         for name, entries in allowed.items():
             with self.subTest(name):
                 self.assertIsNone(self.check(entries))
+
+    def test_alleen_overerven_geldt_alleen_op_een_map_niet(self):
+        # zfs_zaccess_aces_check slaat INHERIT_ONLY alleen bij mappen over; op een bestand geldt de regel wel.
+        entries = [ace(OWNER, FULL, special=True), ace(EVERYONE, READ, 0x01 | INHERIT_ONLY, special=True)]
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(storage.acl_refusal(xdr(entries), os.stat(d)))
+        for who, special, party in ((EVERYONE, True, "everyone@"), (1001, False, "gebruiker 1001")):
+            with self.subTest(party):
+                rule = ace(who, READ, 0x01 | INHERIT_ONLY, special=special)
+                self.assertIn(party, self.check([ace(OWNER, FULL, special=True), rule]))
+
+    def test_audit_alarm_en_onbekende_typen_of_vlaggen_worden_geweigerd(self):
+        # Elk geldig type behalve DENY telt in zfs_zaccess_aces_check als toestaan, dus ook AUDIT (2) en ALARM (3).
+        owner = ace(OWNER, FULL, special=True)
+        refused = {
+            "everyone@ AUDIT": ([owner, ace(EVERYONE, READ, special=True, kind=2)], "everyone@"),
+            "everyone@ ALARM": ([owner, ace(EVERYONE, READ, special=True, kind=3)], "everyone@"),
+            "gebruiker 1001 AUDIT": ([owner, ace(1001, READ, kind=2)], "gebruiker 1001"),
+            "onbekend type 5": ([owner, ace(OWNER, READ, special=True, kind=5)], "onbekend"),
+            "onbekende vlag": ([owner, ace(OWNER, READ, 0x100, special=True)], "onbekend"),
+            "onbekende iflag": ([owner, ace(OWNER, READ, special=2)], "onbekend"),
+        }
+        for name, (entries, party) in refused.items():
+            with self.subTest(name):
+                self.assertIn(party, self.check(entries) or "")
 
     def test_negatieve_gevallen_worden_geweigerd_met_herstelstap(self):
         refused = {
