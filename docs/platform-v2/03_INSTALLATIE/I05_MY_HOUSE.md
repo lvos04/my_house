@@ -3,7 +3,7 @@
 **Rol:** Eén eigen klimaat-, verlichting- en energieapp.  
 **Aanpak:** Gebruik de standaard Custom App. Controleer de inbedrijfstelling per apparaat.
 **Bron:** https://github.com/lvos04/my_house.  
-Gebruik voor versie 0.3.1 de vaste alles-in-één-image `ghcr.io/lvos04/my_house:0.3.1@sha256:b8185d8c5fb4af4ab2a69d692e44a70d5ce81e77766e6aeca7fb6f8681512258`. [Formuliervelden](../../../deploy/truenas/CUSTOM_APP.md)
+Gebruik voor versie 0.3.2 de vaste alles-in-één-image `ghcr.io/lvos04/my_house:0.3.2@sha256:f29eb9ebce6266aa88781622ea2c94d40013a65258407cef3832c5a3e596d7d7`. [Formuliervelden](../../../deploy/truenas/CUSTOM_APP.md)
 
 ## 1. Vooraf controleren
 TrueNAS versie; Hue bridge, Gree modellen, HomeWizard lokale API, Zigbee dongle indien gekocht.
