@@ -6,6 +6,10 @@ Wat er per versie verandert. De uitgebreide uitleg per release staat in `docs/re
 
 - Klimaat en Overzicht vermelden de meettijd bij oude sensorwaarden. De thermostaat toont een oude kamertemperatuur als ‘Laatst bekend’. Een nieuwe temperatuurmeting ververst alleen de temperatuur. De browserproef controleert deze overgang op 390, 768 en 1440 px. [Testlog en schermafdrukken](docs/testlog.md)
 
+## 0.3.2
+
+- Herstel (TrueNAS, datasetpreset Apps): de sleutelcontrole leest nu de NFSv4-ACL. In 0.3.1 weigerde de start met "De bestandsrechten van app-key zijn ongeldig", omdat ZFS de geërfde preset-ACL op de nieuwe sleutel zette. Met Custom User uit brengt de bewaker de ACL van `/appdata`, de kernmappen en de bestanden in `secrets` terug tot de Unix-modus (zoals **Strip ACL**) en zet de sleutels op 0600. Bestaande sleutels blijven behouden. Een weigering noemt het pad, de eigenaar, de modus en de herstelstap. Geen database- of gegevenswijziging.
+
 ## 0.3.1
 
 - Herstel (TrueNAS-start): de eerste start met `shc_allinone.startpad` blijft nu draaien en toont de modulenaam in **Workloads → View Logs**; in 0.3.0 stopte die start direct, en TrueNAS toont het log van een gestopte app niet. Een mislukte start schrijft een Nederlandse regel en blijft nog 60 seconden staan (stoppen eindigt direct). De containerproef start de image ook op lege opslag zoals de datasetpreset Apps (568:568, 0770), als root met de standaardcapabilities en als 568:568 zonder capabilities. Geen database- of gegevenswijziging.
