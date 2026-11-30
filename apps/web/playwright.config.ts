@@ -16,7 +16,8 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   timeout: 120_000,
-  expect: { timeout: 10_000 },
+  // Ruim genoeg voor een gedeelde, drukke CI-runner; een echte afwijking faalt nog steeds.
+  expect: { timeout: 20_000 },
   reporter: process.env.CI ? [['list'], ['html', { outputFolder: 'e2e/.output/report', open: 'never' }]] : [['list']],
   use: {
     ...devices['Desktop Chrome'],

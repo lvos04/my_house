@@ -37,6 +37,19 @@ class HealthcheckTest(unittest.TestCase):
                 self.assertFalse(healthcheck.healthy(alive))
 
 
+class PsqlAntwoordTest(unittest.TestCase):
+    def test_time_out_is_geen_antwoord_en_breekt_de_start_niet_af(self):
+        with patch.object(supervisor.subprocess, "run", side_effect=supervisor.subprocess.TimeoutExpired("psql", 15)):
+            self.assertIsNone(supervisor.psql_answer({}, "SELECT 1", "postgres"))
+
+    def test_antwoord_alleen_bij_geslaagde_query(self):
+        ok = SimpleNamespace(returncode=0, stdout=b"1\n")
+        with patch.object(supervisor.subprocess, "run", return_value=ok):
+            self.assertEqual(supervisor.psql_answer({}, "SELECT 1", "postgres"), b"1")
+        with patch.object(supervisor.subprocess, "run", return_value=SimpleNamespace(returncode=2, stdout=b"1")):
+            self.assertIsNone(supervisor.psql_answer({}, "SELECT 1", "postgres"))
+
+
 class ZichtbareStartfoutTest(unittest.TestCase):
     """TrueNAS toont het log van een gestopte app niet: een mislukte start blijft als PID 1 nog 60 s staan."""
 
