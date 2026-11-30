@@ -85,7 +85,7 @@ networks:
 services:
   db:
     <<: *common
-    image: postgres:16.15-alpine3.24@sha256:aa6cb33cf4c19c765cefcf48d96176258800870a9a1e930ad126200f9d825139
+    image: postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
     # Runs directly as the image's postgres user (uid 70): no root step, no capabilities needed.
     # install.sh gives postgres/ to 70:70 (mode 0700) and makes secrets/db_password readable for it.
     user: "70:70"
