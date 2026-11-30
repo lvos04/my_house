@@ -11,7 +11,7 @@ ARG APP_VERSION=0.0.0-dev
 ENV VITE_APP_VERSION=${APP_VERSION}
 RUN npm run build
 
-FROM nginx/nginx-unprivileged:1.30.7-alpine3.24@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd AS runtime
+FROM nginx/nginx-unprivileged:1.31.9-alpine3.24@sha256:60214a103e6f38e953ff957f34b1f2e97a9db801ab2df3821da955d0fe6cadd6 AS runtime
 ARG APP_VERSION=0.0.0-dev
 LABEL org.opencontainers.image.title="Smart Home Control web" \
       org.opencontainers.image.description="PWA en reverse proxy voor de Smart Home Control API" \
