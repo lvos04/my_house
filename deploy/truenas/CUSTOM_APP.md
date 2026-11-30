@@ -58,7 +58,7 @@ De app accepteert ook een NFSv4-ACL waarin alleen owner@, de gebruiker apps (568
 
 Bewaar de huidige tag en digest. Controleer de volledige back-up, stop de app en maak in TrueNAS een snapshot van de hele dataset. Kies bij **Edit** de nieuwe vaste versie met digest en sla op met **Update**. Entrypoint en argumenten blijven staan; je hoeft geen startmodule meer op te vragen. Controleer de digest, gezondheid en aanmelding voordat je verdergaat.
 
-**Bestaande installatie met een `shc_allinone.start_…`-argument (0.3.0 tot en met 0.3.2).** Die naam bestaat alleen in de image waar hij bij hoort. Vervang bij de update naar 0.3.3 in hetzelfde **Edit** het laatste argument eenmalig door `shc_allinone.start`. Dat is één formulierronde. Zet de app terug op de oude tag, dan blijft de oude naam werken, maar alleen met die image.
+**Bestaande installatie met een `shc_allinone.start_…`-argument (0.3.0 tot en met 0.3.2).** Die naam bestaat alleen in de image waar hij bij hoort. Vervang bij de update naar 0.3.3 in hetzelfde **Edit** het laatste argument eenmalig door `shc_allinone.start`. Dat is één formulierronde. Laat je het oude argument staan, dan start alleen de image waar het bij hoort; elke andere tag weigert dan de start.
 
 Zet je alleen de Tag terug op een oudere versie, dan weigert de app de start. Het log noemt dan de versie die op de opslag draaide. Zet de Tag dan terug op die versie, of volg de terugvalprocedure hieronder.
 
