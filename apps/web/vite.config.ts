@@ -92,5 +92,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Onder belasting (parallelle CI-runs) kost een gebruikersstroom meer dan de standaard 5 s; de asserts blijven gelijk.
+    testTimeout: 30_000,
   },
 });

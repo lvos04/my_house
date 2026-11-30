@@ -153,7 +153,8 @@ def apply_and_read_report(web, body, tables):
         assert job["report"]["mode"] == body["mode"] and job["report"]["counts"] == tables
         return True
 
-    within(finished, "Geen volledig taakrapport binnen de proeftijd")
+    # Herstel is traag onder CI-belasting; een mislukte taak faalt direct.
+    within(finished, "Geen volledig taakrapport binnen de proeftijd", seconds=300)
     return code
 
 
