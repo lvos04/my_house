@@ -6,6 +6,12 @@ Wat er per versie verandert. De uitgebreide uitleg per release staat in `docs/re
 
 - Klimaat en Overzicht vermelden de meettijd bij oude sensorwaarden. De thermostaat toont een oude kamertemperatuur als ‘Laatst bekend’. Een nieuwe temperatuurmeting ververst alleen de temperatuur. De browserproef controleert deze overgang op 390, 768 en 1440 px. [Testlog en schermafdrukken](docs/testlog.md)
 
+## 0.3.3
+
+- **Bijwerken vanaf 0.3.0 tot en met 0.3.2: vervang in Edit eenmalig het startargument `shc_allinone.start_…` door `shc_allinone.start`.** Zonder die wissel stopt de container direct met `No module named` en volgt een herstartlus.
+- Herstel (TrueNAS, rechten): weigert ZFS het terugbrengen van de ACL (EPERM bij aclmode restricted), dan stopt de app niet meer. Het log toont **Wacht op rechtenherstel** met pad, eigenaar, modus, de regels die weg moeten, de foutcode en de herstelstap Strip ACL; de app controleert elke 30 seconden opnieuw en start vanzelf zodra de rechten kloppen. Een opstartfout noemt stap, pad en foutcode.
+- Vast startpad `shc_allinone.start` voor alle versies vanaf 0.3.3. De app weigert een oudere build op opslag waarop al nieuwere software draaide. Een stop tussen twee startpogingen werkt direct. Geen database- of gegevenswijziging.
+
 ## 0.3.2
 
 - Herstel (TrueNAS, datasetpreset Apps): de sleutelcontrole leest nu de NFSv4-ACL. In 0.3.1 weigerde de start met "De bestandsrechten van app-key zijn ongeldig", omdat ZFS de geërfde preset-ACL op de nieuwe sleutel zette. Met Custom User uit brengt de bewaker de ACL van `/appdata`, de kernmappen en de bestanden in `secrets` terug tot de Unix-modus (zoals **Strip ACL**) en zet de sleutels op 0600. Bestaande sleutels blijven behouden. Een weigering noemt het pad, de eigenaar, de modus en de herstelstap. Geen database- of gegevenswijziging.

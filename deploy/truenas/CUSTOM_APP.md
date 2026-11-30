@@ -4,6 +4,8 @@ Open in TrueNAS **Apps › Discover Apps › Custom App**. Eén image bevat de w
 
 De alles-in-één-image voor release `v0.3.2` staat op het openbare GHCR. Download `digests.json` bij de release. Controleer dat `app_id` gelijk is aan `smart-home` en dat `image`, `tag` en `digest` overeenkomen met het manifest. [Release v0.3.2](https://github.com/lvos04/my_house/releases/tag/v0.3.2) · [Manifest van my_house](../manifest/my_house.manifest.yaml)
 
+> **Bijwerken vanaf 0.3.0, 0.3.1 of 0.3.2: wissel eenmalig het startargument.** Vervang bij de update naar 0.3.3 in hetzelfde **Edit** het laatste argument `shc_allinone.start_…` door `shc_allinone.start`. Doe je dat niet, dan stopt de container direct met `No module named shc_allinone.start_…` en start TrueNAS hem steeds opnieuw (herstartlus). [Updaten en terugdraaien](#updaten-en-terugdraaien)
+
 ## Naam, image en container
 
 | Veld in het formulier | Wat je invult |
@@ -45,7 +47,7 @@ Het manifest laat de apparatenlijst leeg omdat de standaard alleen vaste hostapp
 
 Maak de dataset met de **Dataset Preset** Apps. Kies daarna in TrueNAS bij die dataset **Edit Permissions → Strip ACL**, recursief, met eigenaar en groep `apps` (568). Dit is de voorgeschreven weg.
 
-De app accepteert ook een NFSv4-ACL waarin alleen owner@, de gebruiker apps (568), root en builtin_administrators (544) meer dan metadata krijgen. Geeft de ACL ook group@, everyone@, builtin_users (545) of een andere partij toegang, dan start de app niet. Het log toont dan **Wacht op rechtenherstel** met het pad, de eigenaar, de modus, de regels die weg moeten, de foutcode en de herstelstap "Strip ACL (recursief) op de dataset <naam> in TrueNAS". De container stopt niet. De healthcheck blijft unhealthy en de app controleert elke 30 seconden opnieuw. Zodra de rechten kloppen, start ze vanzelf. Je hoeft de app niet opnieuw te starten.
+De app accepteert ook een NFSv4-ACL waarin alleen owner@, de gebruiker apps (568), root en builtin_administrators (544) meer dan metadata krijgen. Geeft de ACL ook group@, everyone@, builtin_users (545) of een andere partij toegang, dan start de app niet. Het log toont dan **Wacht op rechtenherstel** met het pad, de eigenaar, de modus, de regels die weg moeten, de foutcode en de herstelstap "Strip ACL (recursief) op de dataset <naam> in TrueNAS". De container stopt niet. De healthcheck blijft unhealthy en de app controleert elke 30 seconden opnieuw. Zodra de rechten kloppen, start ze vanzelf. Herstart de app na **Strip ACL** toch eenmalig (**Stop**, daarna **Start**), zodat de hele start, inclusief de voorbereiding van de opslag, opnieuw begint.
 
 ## Opslaan en controleren
 
@@ -58,8 +60,8 @@ De app accepteert ook een NFSv4-ACL waarin alleen owner@, de gebruiker apps (568
 
 Bewaar de huidige tag en digest. Controleer de volledige back-up, stop de app en maak in TrueNAS een snapshot van de hele dataset. Kies bij **Edit** de nieuwe vaste versie met digest en sla op met **Update**. Entrypoint en argumenten blijven staan; je hoeft geen startmodule meer op te vragen. Controleer de digest, gezondheid en aanmelding voordat je verdergaat.
 
-**Bestaande installatie met een `shc_allinone.start_…`-argument (0.3.0 tot en met 0.3.2).** Die naam bestaat alleen in de image waar hij bij hoort. Vervang bij de update naar 0.3.3 in hetzelfde **Edit** het laatste argument eenmalig door `shc_allinone.start`. Dat is één formulierronde. Laat je het oude argument staan, dan start alleen de image waar het bij hoort; elke andere tag weigert dan de start.
+**Bestaande installatie met een `shc_allinone.start_…`-argument (0.3.0 tot en met 0.3.2).** Die naam bestaat alleen in de image waar hij bij hoort. Vervang bij de update naar 0.3.3 in hetzelfde **Edit** het laatste argument eenmalig door `shc_allinone.start`. Dat is één formulierronde. Laat je het oude argument staan, dan stopt de 0.3.3-container direct met `No module named shc_allinone.start_…` en start TrueNAS hem met **Unless Stopped** steeds opnieuw (herstartlus). Zet dan alsnog in **Edit** het argument `shc_allinone.start` en sla op met **Update**. Er gaan geen gegevens verloren, want de start stopt vóór de opslag wordt aangeraakt.
 
-Zet je alleen de Tag terug op een oudere versie, dan weigert de app de start. Het log noemt dan de versie die op de opslag draaide. Zet de Tag dan terug op die versie, of volg de terugvalprocedure hieronder.
+Zet je alleen de Tag terug op een oudere versie vanaf 0.3.3, dan weigert de app de start op opslag waarop al nieuwere software draaide. Het log noemt dan de versie die op de opslag draaide; na 60 seconden stopt de container en start TrueNAS hem opnieuw. Zet de Tag dan terug op die versie, of volg de terugvalprocedure hieronder. Een image tot en met 0.3.2 kent `shc_allinone.start` niet en stopt direct met `No module named shc_allinone.start`, vóór de opslag wordt aangeraakt. Terug naar 0.3.2 of ouder gaat alleen met het eigen `shc_allinone.start_…`-argument van die versie (de naam uit **Workloads → View Logs** van die versie, opgevraagd met `shc_allinone.startpad`), of via de terugvalprocedure hieronder.
 
 Voor terugdraaien hoort bij de vorige versie een **schrijfbare kloon van de snapshot van vóór de update**. Houd beide workers gestopt. Bereid de kloon met de huidige image offline voor. Pas na de bevestigde eindmelding en exitcode 0 start je de bijpassende vorige versie via het formulier van de afzonderlijke terugvalapp, met het vrijgegeven terugval-ID en het alleen-lezen startbestand. De oorspronkelijke dataset blijft beschikbaar. [Offline terugvalkopie voorbereiden](../../docs/onderhoud.md#offline-terugvalkopie-voorbereiden)
