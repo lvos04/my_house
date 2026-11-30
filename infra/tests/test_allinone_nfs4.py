@@ -438,10 +438,18 @@ class SupervisorTest(unittest.TestCase):
     def test_wacht_reageert_op_sigterm(self):
         handlers = {}
         with (
+            patch.object(supervisor, "_stop", False),
             patch.object(supervisor.signal, "signal", side_effect=lambda sig, h: handlers.__setitem__(sig, h)),
             patch.object(supervisor.time, "sleep", side_effect=lambda _s: handlers[supervisor.signal.SIGTERM]()),
         ):
             self.assertTrue(supervisor.wacht(30))
+
+    def test_stop_tijdens_main_beeindigt_ook_het_wachten(self):
+        with patch.object(supervisor, "_stop", False), patch.object(supervisor.signal, "signal"), \
+                patch.object(supervisor.time, "sleep") as sleep:
+            supervisor.Supervisor({}).stop()  # handler van main(), vóór wacht() zijn eigen handler zet
+            self.assertTrue(supervisor.wacht(30))
+        sleep.assert_not_called()
 
     def test_andere_systeemfout_noemt_stap_pad_en_errno_en_wacht(self):
         error = OSError(errno.EROFS, "Read-only file system", "/appdata/postgres")
