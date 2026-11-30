@@ -75,9 +75,12 @@ COPY apps/web/nginx.conf.template apps/web/docker/15-shc-config.sh /opt/shc/
 COPY infra/compose/config/acl infra/compose/config/zigbee2mqtt.yaml.template /opt/shc/
 COPY deploy/allinone/nginx.conf /opt/shc/nginx.conf
 COPY deploy/allinone/*.py /opt/venv/lib/python3.12/site-packages/shc_allinone/
-# Ook twee builds met dezelfde VERSION kunnen verschillende workers bevatten.
+# Ook twee builds met dezelfde VERSION kunnen verschillende workers bevatten. Het oude startpad start_<hash>
+# blijft bestaan; het vaste startpad shc_allinone.start vergelijkt /opt/shc/software met de opslag.
 RUN module=$(/opt/venv/bin/python -IB -m shc_allinone.startpad) \
-    && ln -s supervisor.py "/opt/venv/lib/python3.12/site-packages/shc_allinone/${module##*.}.py"
+    && ln -s supervisor.py "/opt/venv/lib/python3.12/site-packages/shc_allinone/${module##*.}.py" \
+    && printf '%s %s\n' "$(cat /app/VERSION)" "${module##*_}" > /opt/shc/software \
+    && grep -Eq '^[0-9A-Za-z.+_-]+ [0-9a-f]{64}$' /opt/shc/software
 ENV PATH=/usr/lib/postgresql/16/bin:/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8080

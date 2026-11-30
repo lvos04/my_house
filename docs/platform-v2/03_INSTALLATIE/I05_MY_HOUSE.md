@@ -29,7 +29,7 @@ TrueNAS versie; Hue bridge, Gree modellen, HomeWizard lokale API, Zigbee dongle 
 **Als dit mislukt:** stop hier; maak oorzaak en rollbackpad inzichtelijk. Geen volgende stap starten zolang deze test of de back-upgate rood is.
 
 ### Stap 3. TrueNAS Install via formulier standaard Custom App
-**Uitvoeren:** Vraag de startmodule op via het formulier en lees de naam in het logboek. Leg de module vast bij de gekozen tag en digest en sla het formulier met die module op.
+**Uitvoeren:** Vul het vaste startpad `shc_allinone.start` in (CUSTOM_APP.md). Leg de gekozen tag en digest vast en sla het formulier op.
 **Verifiëren:** De digest komt overeen met het releasebewijs, de healthcheck is groen en aanmelden via de portal lukt.
 **Bewijs:** noteer NAS-versie, appimage digest, datum, gemaskeerde output, eventuele screenshot en status in Excel (ID `I05-05-03`).
 **Als dit mislukt:** stop hier; maak oorzaak en rollbackpad inzichtelijk. Geen volgende stap starten zolang deze test of de back-upgate rood is.

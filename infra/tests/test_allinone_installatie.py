@@ -128,7 +128,7 @@ class Installatie(unittest.TestCase):
         self.assertFalse(manifest["upgrade"]["tag_only_rollback_safe"])
         formulier = FORMULIER.read_text()
         for veld in (manifest["app_id"], manifest["image"]["repository"], "8080", "8088", "/appdata", "/readyz",
-                     "shc_allinone.startpad", "#offline-terugvalkopie-voorbereiden"):
+                     "`shc_allinone.start`", "Strip ACL", "#offline-terugvalkopie-voorbereiden"):
             self.assertIn(veld, formulier)
 
     def test_hostpaden_gebruiken_een_poolplaatshouder(self):
