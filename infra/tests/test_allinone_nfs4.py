@@ -2,7 +2,8 @@
 
 De nabootsing volgt truenas/zfs (zpl_xattr.c: system.nfs4_acl_xdr, lege waarde = zfs_stripacl; zfs_acl.c:
 overerving met aclinherit passthrough, acl_trivial_access_masks; zfs_vnops_os.c: aclmode restricted weigert
-chmod bij een niet-triviale ACL) en de middleware (preset Apps: NFS4_RESTRICTED met builtin_users en
+chmod bij een niet-triviale ACL; volgens het besluit van 2026-11-30 weigert TrueNAS dan ook setacl, dus Strip ACL
+vanuit de app, met EPERM) en de middleware (preset Apps: NFS4_RESTRICTED met builtin_users en
 builtin_administrators, plus gebruiker 568 MODIFY, alles overerfbaar)."""
 
 import contextlib
@@ -100,7 +101,8 @@ class NagebootsteZfs:
 
     def setxattr(self, target, name, value, *_args, **_):
         assert (name, value) == (storage.NFS4_ACL, b"")
-        self.entries(target)
+        if self.restricted and self.entries(target):
+            raise PermissionError(errno.EPERM, "Operation not permitted")
         info = self.info(target)
         self.acls[(info.st_dev, info.st_ino)] = None
 
@@ -131,7 +133,8 @@ def first_start(data, *, root):
 
 class PresetAppsTest(unittest.TestCase):
     def test_eerste_start_als_root_herstelt_de_overerving_en_maakt_een_prive_sleutel(self):
-        for restricted in (True, False):
+        # aclmode passthrough: de app mag de ACL zelf terugbrengen (restricted: zie DrieSituatiesTest).
+        for restricted in (False,):
             with self.subTest(restricted=restricted), tempfile.TemporaryDirectory() as d, \
                     NagebootsteZfs(restricted=restricted).actief() as zfs:
                 data = Path(d)
@@ -149,20 +152,21 @@ class PresetAppsTest(unittest.TestCase):
             zfs.set(data, preset_apps())
             # Zoals 0.3.1: kernmappen en app-key aangemaakt en geërfd (passthrough: chmod 0700 lukte), daarna geweigerd.
             zfs.restricted = False
-            with self.assertRaisesRegex(ValueError, r"secrets/app-key zijn ongeldig: de NFSv4-ACL geeft group@"):
+            with self.assertRaisesRegex(storage.RechtenFout,
+                                        r"secrets/app-key zijn ongeldig \(eigenaar .*\): de NFSv4-ACL geeft group@"):
                 first_start(data, root=False)
             key = data / "secrets/app-key"
             original = key.read_bytes()
             self.assertTrue(zfs.entries(str(key)))
-            zfs.restricted = True
             messages = first_start(data, root=True)
             self.assertTrue(any("secrets/app-key" in m for m in messages), messages)
             self.assertEqual(key.read_bytes(), original)
             self.assertTrue((data / "secrets/mqtt-shc").is_file())
 
     def test_zonder_root_noemt_de_weigering_pad_en_herstelstap(self):
-        cases = ((True, r"De map .*/postgres kan niet op modus 0700 worden gezet: .*group@"),
-                 (False, r"De bestandsrechten van .*/secrets/app-key zijn ongeldig"))
+        cases = ((True, r"De map .*/postgres kan niet op modus 0700 worden gezet \(eigenaar \d+:\d+, modus 0700, "
+                        r"errno EPERM: .*\): .*group@ \(masker 0x1301bf\), groep 545 \(masker 0x1301bf\)"),
+                 (False, r"De bestandsrechten van .*/secrets/app-key zijn ongeldig \(eigenaar \d+:\d+, modus"))
         for restricted, expected in cases:
             with self.subTest(restricted=restricted), tempfile.TemporaryDirectory() as d, \
                     NagebootsteZfs(restricted=restricted).actief() as zfs:
@@ -170,7 +174,8 @@ class PresetAppsTest(unittest.TestCase):
                 zfs.set(data, preset_apps())
                 with self.assertRaisesRegex(ValueError, expected) as caught:
                     first_start(data, root=False)
-                for step in ("568:568", "0600", "Strip ACL", "zonder Custom User", "builtin_administrators"):
+                for step in ("568:568", "0600", "Strip ACL (recursief) op de dataset", "zonder Custom User",
+                             "builtin_administrators"):
                     self.assertIn(step, str(caught.exception))
 
     def test_ingekorte_acl_blijft_staan_en_wordt_geaccepteerd(self):
@@ -295,7 +300,9 @@ class AclRegelsTest(unittest.TestCase):
                 os.chmod(key, mode)
                 self.assertEqual(storage.password(key), "z" * 40)
             os.chmod(key, 0o640)
-            with self.assertRaisesRegex(ValueError, r"app-key zijn ongeldig: modus 0640 .*Herstel: eigenaar 568:568"):
+            with self.assertRaisesRegex(
+                storage.RechtenFout, r"app-key zijn ongeldig \(eigenaar \d+:\d+, modus 0640\): modus 0640 .*Strip ACL",
+            ):
                 storage.password(key)
             self.assertEqual(storage.strip_acls(Path(d)), [])
             self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o640)
@@ -309,27 +316,183 @@ class AclRegelsTest(unittest.TestCase):
                 storage.password(key)
 
 
+class DrieSituatiesTest(unittest.TestCase):
+    """Besluit 2026-11-30, punt 5: preset Apps met aclmode restricted (chmod en setacl EPERM), als root."""
+
+    def test_verse_preset_apps_weigert_met_pad_eigenaar_modus_regels_errno_en_herstelstap(self):
+        with tempfile.TemporaryDirectory() as d, NagebootsteZfs(restricted=True).actief() as zfs:
+            data = Path(d)
+            zfs.set(data, preset_apps())
+            with self.assertRaises(storage.RechtenFout) as caught:
+                first_start(data, root=True)
+            message = str(caught.exception)
+            for part in (f"De NFSv4-ACL van {data} kan niet worden aangescherpt", f"eigenaar {os.getuid()}:",
+                         "modus 0", "errno EPERM", "group@ (masker 0x1301bf)", "groep 545 (masker 0x1301bf)",
+                         "deze regels moeten weg", "Strip ACL (recursief) op de dataset"):
+                self.assertIn(part, message)
+            self.assertNotIn("544", message.split("Herstel:")[0])  # builtin_administrators mag blijven
+            self.assertEqual(list(data.iterdir()), [])  # niets aangemaakt
+
+    def test_na_strip_acl_start_de_app_en_maakt_een_prive_sleutel(self):
+        with tempfile.TemporaryDirectory() as d, NagebootsteZfs(restricted=True).actief() as zfs:
+            data = Path(d)
+            zfs.set(data, None)  # TrueNAS Strip ACL: triviaal, modus van de preset
+            os.chmod(data, 0o770)  # noqa: S103 - modus van de preset na Strip ACL
+            self.assertEqual(first_start(data, root=True), [])
+            key = data / "secrets/app-key"
+            self.assertIsNone(zfs.entries(str(key)))
+            self.assertEqual(stat.S_IMODE(key.stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE((data / "secrets").stat().st_mode), 0o700)
+            self.assertTrue(storage.password(key))
+
+    def test_preset_met_alleen_toegestane_regels_wordt_geaccepteerd(self):
+        with tempfile.TemporaryDirectory() as d, NagebootsteZfs(restricted=True).actief() as zfs:
+            data = Path(d)
+            zfs.set(data, [e for e in preset_apps() if e[4] not in (GROUP_AT, 545)])
+            self.assertEqual(first_start(data, root=True), [])
+            key = data / "secrets/app-key"
+            self.assertEqual([e[4] for e in zfs.entries(str(key))], [OWNER, 544, APP])
+            self.assertTrue(storage.password(key))
+            self.assertEqual(first_start(data, root=True), [])  # tweede start: zelfde sleutels, geen wijziging
+
+    def test_gebruiker_568_als_benoemde_regel_is_toegestaan_ook_als_de_eigenaar_anders_is(self):
+        entries = [ace(OWNER, FULL, special=True), ace(568, MODIFY)]
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(storage.acl_refusal(xdr(entries), os.stat(d)))
+            # Alleen de gebruiker apps telt; leden van een groep 568 kunnen anderen zijn.
+            self.assertIn("groep 568", storage.acl_refusal(xdr([*entries, ace(568, MODIFY, GROUP)]), os.stat(d)))
+
+
+def main_als_root(data, **kwargs):
+    system = SimpleNamespace(**{**vars(os), "geteuid": lambda: 0, "umask": lambda _mask: 0})
+    return (
+        patch.object(supervisor, "DATA", data),
+        patch.object(supervisor, "os", system),
+        patch.object(supervisor, "zigbee_groups", return_value=None),
+        patch.object(supervisor.signal, "signal"),
+        patch.object(supervisor.shutil, "which", return_value=None),
+        *(patch.object(supervisor, name, **value) for name, value in kwargs.items()),
+    )
+
+
 class SupervisorTest(unittest.TestCase):
     def test_rootfase_herstelt_de_acl_na_de_eigendomsoverdracht_en_logt_dat(self):
-        with tempfile.TemporaryDirectory() as d, NagebootsteZfs().actief() as zfs:
+        with tempfile.TemporaryDirectory() as d, NagebootsteZfs(restricted=False).actief() as zfs:
             data = Path(d)
             zfs.set(data, preset_apps())
             order = []
-            system = SimpleNamespace(**{**vars(os), "geteuid": lambda: 0, "umask": lambda _mask: 0})
-            with (
-                patch.object(supervisor, "DATA", data),
-                patch.object(supervisor, "os", system),
-                patch.object(supervisor, "transfer_ownership", side_effect=lambda _d: order.append("chown")),
-                patch.object(supervisor, "drop_privileges", side_effect=lambda: order.append("drop")),
-                patch.object(supervisor, "zigbee_groups", return_value=None),
-                patch.object(supervisor.signal, "signal"),
-                patch.object(supervisor.shutil, "which", return_value=None),
-                contextlib.redirect_stderr(io.StringIO()) as log,
-            ):
+            with contextlib.ExitStack() as stack:
+                for p in main_als_root(data, transfer_ownership={"side_effect": lambda _d: order.append("chown")},
+                                       drop_privileges={"side_effect": lambda: order.append("drop")}):
+                    stack.enter_context(p)
+                log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
                 self.assertEqual(supervisor.main(), 1)
             self.assertEqual(order, ["chown", "drop"])
             self.assertIn(f"NFSv4-ACL van {data} teruggebracht tot de Unix-modus", log.getvalue())
             self.assertIsNone(zfs.entries(str(data)))
+
+    def test_restricted_wacht_op_rechtenherstel_en_gaat_zelf_door_na_strip_acl(self):
+        with tempfile.TemporaryDirectory() as d, NagebootsteZfs(restricted=True).actief() as zfs:
+            data = Path(d)
+            zfs.set(data, preset_apps())
+            pogingen = []
+
+            def strip_acl_door_gebruiker(seconden):
+                pogingen.append(seconden)
+                zfs.set(data, None)  # de gebruiker kiest in TrueNAS Strip ACL
+                return False
+
+            with contextlib.ExitStack() as stack:
+                for p in main_als_root(data, transfer_ownership={}, drop_privileges={},
+                                       wacht={"side_effect": strip_acl_door_gebruiker}):
+                    stack.enter_context(p)
+                stack.enter_context(patch.object(supervisor, "_vorige_wachtmelding", None))
+                log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+                # Tweede poging komt voorbij de rechten en stopt pas bij de (hier ontbrekende) pg_dump.
+                self.assertEqual(supervisor.start(), 1)
+            self.assertEqual(pogingen, [30])
+            text = log.getvalue()
+            self.assertIn(f"Wacht op rechtenherstel: De NFSv4-ACL van {data} kan niet worden aangescherpt", text)
+            self.assertIn("errno EPERM", text)
+            self.assertIn("controleert elke 30 seconden opnieuw", text)
+            self.assertIn("pg_dump ontbreekt", text)
+            self.assertNotIn("Opstarten mislukt", text)
+
+    def test_wachten_eindigt_direct_bij_stop_en_herhaalt_de_melding_niet(self):
+        with (
+            patch.object(supervisor, "main", return_value=supervisor.WACHT) as main,
+            patch.object(supervisor, "wacht", side_effect=[False, False, True]) as wacht,
+            patch.object(supervisor.runtime.time, "sleep") as sleep,
+        ):
+            self.assertEqual(supervisor.start(), 0)
+        self.assertEqual(main.call_count, 3)
+        wacht.assert_called_with(30)
+        sleep.assert_not_called()  # geen 60 s nawachten: dit is geen fout die stopt
+        with patch.object(supervisor, "_vorige_wachtmelding", None), \
+                contextlib.redirect_stderr(io.StringIO()) as log:
+            for _ in range(3):
+                supervisor.wachtmelding("Wacht op rechtenherstel: x.")
+            supervisor.wachtmelding("Wacht op rechtenherstel: y.")
+        self.assertEqual(log.getvalue().count("Wacht op rechtenherstel"), 2)
+
+    def test_wacht_reageert_op_sigterm(self):
+        handlers = {}
+        with (
+            patch.object(supervisor.signal, "signal", side_effect=lambda sig, h: handlers.__setitem__(sig, h)),
+            patch.object(supervisor.time, "sleep", side_effect=lambda _s: handlers[supervisor.signal.SIGTERM]()),
+        ):
+            self.assertTrue(supervisor.wacht(30))
+
+    def test_andere_systeemfout_noemt_stap_pad_en_errno_en_wacht(self):
+        error = OSError(errno.EROFS, "Read-only file system", "/appdata/postgres")
+        with tempfile.TemporaryDirectory() as d, contextlib.ExitStack() as stack:
+            for p in main_als_root(Path(d), transfer_ownership={}, drop_privileges={},
+                                   prepare_secrets={"side_effect": error}):
+                stack.enter_context(p)
+            stack.enter_context(patch.object(supervisor.shutil, "which", return_value="pg_dump"))
+            stack.enter_context(patch.object(supervisor, "_vorige_wachtmelding", None))
+            log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            self.assertEqual(supervisor.main(), supervisor.WACHT)
+        text = log.getvalue()
+        for part in ("stap 'mappen en sleutels voorbereiden'", "EROFS (Read-only file system) op /appdata/postgres",
+                     "schrijfbaar", "elke 30 seconden"):
+            self.assertIn(part, text)
+
+    def test_eperm_buiten_de_acl_noemt_ook_strip_acl(self):
+        error = PermissionError(errno.EPERM, "Operation not permitted", "/appdata/app")
+        with tempfile.TemporaryDirectory() as d, contextlib.ExitStack() as stack:
+            for p in main_als_root(Path(d), transfer_ownership={"side_effect": error}):
+                stack.enter_context(p)
+            stack.enter_context(patch.object(supervisor, "_vorige_wachtmelding", None))
+            log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            self.assertEqual(supervisor.main(), supervisor.WACHT)
+        self.assertIn("stap 'eigenaar 568:568 zetten': EPERM", log.getvalue())
+        self.assertIn("Strip ACL (recursief)", log.getvalue())
+
+    def test_terugvalprogramma_wacht_niet(self):
+        error = OSError(errno.EIO, "Input/output error", "/appdata")
+        with tempfile.TemporaryDirectory() as d, contextlib.ExitStack() as stack:
+            for p in main_als_root(Path(d), transfer_ownership={"side_effect": error},
+                                   check_layout={"return_value": False}):
+                stack.enter_context(p)
+            log = stack.enter_context(contextlib.redirect_stderr(io.StringIO()))
+            self.assertEqual(supervisor.main(offline_fallback=True), 1)
+        self.assertIn("EIO (Input/output error) op /appdata", log.getvalue())
+        self.assertNotIn("controleert elke", log.getvalue())
+
+
+class DatasetNaamTest(unittest.TestCase):
+    def test_mountinfo(self):
+        with tempfile.TemporaryDirectory() as d:
+            info = Path(d) / "mountinfo"
+            info.write_text("1 0 0:1 / / rw - overlay overlay rw\n"
+                            "2 1 0:2 / /appdata rw,relatime - zfs tank/apps/smart\\040home rw,xattr,nfs4acl\n")
+            self.assertEqual(storage.dataset_naam(info), "tank/apps/smart home")
+            info.write_text("2 1 0:2 /sub /appdata rw - zfs tank/apps rw\n")
+            self.assertEqual(storage.dataset_naam(info), "tank/apps (map /sub)")
+            info.write_text("2 1 0:2 / /appdata rw - ext4 /dev/sda1 rw\n")
+            self.assertEqual(storage.dataset_naam(info), "die aan /appdata is gekoppeld")
+            self.assertEqual(storage.dataset_naam(Path(d) / "ontbreekt"), "die aan /appdata is gekoppeld")
 
 
 if __name__ == "__main__":

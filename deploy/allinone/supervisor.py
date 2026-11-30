@@ -1,8 +1,10 @@
 """PID 1, opslag, startvolgorde en herstart van de Custom App."""
 
 import contextlib
+import errno
 import fcntl
 import os
+import re
 import select
 import shutil
 import signal
@@ -16,14 +18,17 @@ from pathlib import Path
 from . import runtime
 from .runtime import ALIVE, API_READY, DATA, GID, PG_SOCKET, RECOVERY, UID, drop_privileges, http_status
 from .storage import (
+    ASSETS,
     SNAPSHOT_HERSTEL,
     ZIGBEE,
+    RechtenFout,
     check_layout,
     finish_first_start,
     prepare_broker,
     prepare_secrets,
     prepare_web,
     prepare_zigbee,
+    rechten_herstel,
     strip_acls,
     sync_directory,
     transfer_ownership,
@@ -31,6 +36,10 @@ from .storage import (
 from .zigbee_sandbox import restrict_files
 
 SCHEMA_NIEUWER = 3
+WACHT = 75  # EX_TEMPFAIL: de bewaker wacht en controleert opnieuw, de container stopt niet
+HERCONTROLE = 30
+# Bij de build vastgelegd: VERSION en de workerhash uit shc_allinone.startpad.
+SOFTWARE = ASSETS / "software"
 ZIGBEE_JS = Path("/opt/zigbee2mqtt")
 ZIGBEE_RUNTIME = Path("/opt/zigbee-runtime")
 
@@ -354,6 +363,64 @@ class Supervisor:
                 time.sleep(2)
 
 
+def eigen_software() -> str | None:
+    try:
+        return SOFTWARE.read_text().strip() or None
+    except FileNotFoundError:
+        return None
+
+
+def versie(software: str) -> tuple[int, ...] | None:
+    found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:[-+][0-9A-Za-z.+_-]*)? [0-9a-f]{64}", software)
+    return tuple(map(int, found.groups())) if found else None
+
+
+def bewaak_versie(path: Path, eigen: str | None) -> None:
+    """Vast startpad: weiger een oudere of andere build van dezelfde versie op opslag die al met nieuwere
+    software draaide. Dit vervangt de binding die de workerhash in de modulenaam gaf (CUSTOM_APP.md)."""
+    if eigen is None:
+        raise StartFout("De image mist zijn softwareversie. Gebruik de vaste image uit de release.")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return  # Lege opslag of opslag van 0.3.2 of ouder: die software is ouder dan deze bewaking.
+    with os.fdopen(fd, "rb") as source:
+        vorige = source.read(256).decode(errors="replace").strip() if stat.S_ISREG(os.fstat(fd).st_mode) else ""
+    if vorige == eigen:
+        return
+    oud, nieuw = versie(vorige), versie(eigen)
+    if oud is not None and nieuw is not None and oud < nieuw:
+        return
+    raise StartFout(
+        f"Deze opslag draaide al met software {vorige.split(' ')[0] or '(onleesbaar)'}; deze image is "
+        f"{eigen.split(' ')[0]} met een andere worker. Een oudere of andere build start hier niet. Zet de Tag terug "
+        "op de versie die hier het laatst draaide, of volg voor terugdraaien de offline terugvalprocedure "
+        "(CUSTOM_APP.md, Updaten en terugdraaien)."
+    )
+
+
+def leg_software_vast(path: Path, eigen: str | None) -> None:
+    if eigen is None:
+        return
+    with tempfile.NamedTemporaryFile("w", dir=path.parent, prefix=".softwareversie-", delete=False) as out:
+        try:
+            out.write(eigen + "\n")
+            out.flush()
+            os.fsync(out.fileno())
+            os.replace(out.name, path)
+        except OSError:
+            os.unlink(out.name)
+            raise
+    sync_directory(path.parent)
+
+
+def oorzaak(error: OSError) -> str:
+    """Pad, errno en melding van een systeemfout; geen inhoud van bestanden of omgeving."""
+    naam = errno.errorcode.get(error.errno, error.errno) if error.errno is not None else type(error).__name__
+    paden = " → ".join(str(p) for p in (error.filename, error.filename2) if p is not None)
+    return f"{naam} ({error.strerror or type(error).__name__}){f' op {paden}' if paden else ''}"
+
+
 def service_env() -> dict[str, str]:
     # Een formulier- of Docker-variabele kan de socket of proxygrens niet omzetten.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PG")
@@ -378,11 +445,13 @@ def service_env() -> dict[str, str]:
     return env
 
 
-def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
+def main(*, offline_fallback: bool = False, fallback_output=None, versiebewaking: bool = False) -> int:
     os.umask(0o077)
     root = os.geteuid() == 0
     zigbee = None
     storage_fd = None
+    stap = "opslag openen"
+    software = DATA / "app" / "softwareversie"
     supervisor = Supervisor(service_env(), fallback_output=fallback_output)
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, supervisor.stop)
@@ -392,13 +461,19 @@ def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
             fcntl.flock(storage_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise StartFout("Deze opslag is in gebruik door een andere app-instantie.") from None
+        stap = "indeling controleren"
         supervisor.new_storage = check_layout(DATA)
         if offline_fallback and supervisor.new_storage:
             raise StartFout("De voorbereiding vereist een kopie van een bestaande installatie.")
+        if versiebewaking:
+            bewaak_versie(software, eigen_software())
         if root:
+            stap = "eigenaar 568:568 zetten"
             transfer_ownership(DATA)
+            stap = "ACL terugbrengen tot de Unix-modus"
             for message in strip_acls(DATA):
                 log(message)
+        stap = "rechtenwissel naar 568"
         if offline_fallback:
             drop_privileges()
             supervisor.database()
@@ -410,9 +485,13 @@ def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
         drop_privileges()
         if not shutil.which("pg_dump"):
             raise StartFout("pg_dump ontbreekt. De database wordt niet gewijzigd.")
+        stap = "mappen en sleutels voorbereiden"
         password = prepare_secrets(DATA)
         if supervisor.new_storage:
+            stap = "database initialiseren"
             supervisor.database()
+        stap = "softwareversie vastleggen"
+        leg_software_vast(software, eigen_software())
         zigbee_password = None
         if zigbee:
             try:
@@ -424,21 +503,34 @@ def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
             if zigbee_password is None:
                 zigbee.close()
                 zigbee = None
+        stap = "web en broker voorbereiden"
         with tempfile.TemporaryDirectory(dir=DATA / "app", prefix=".run-") as run:
             run_dir = Path(run)
             prepare_web(run_dir, supervisor.env)
             config = prepare_broker(run_dir, DATA / "mosquitto", password, zigbee_password)
+            stap = "diensten"
             supervisor.watch(run_dir, config, password, zigbee)
         return 0
     except StartFout as error:
         if not supervisor.stopping:
             log(f"Opstarten geweigerd: {error}")
         return 0 if supervisor.stopping and not offline_fallback else 1
-    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+    except RechtenFout as error:
+        if supervisor.stopping:
+            return 0
+        return wachtmelding(f"Wacht op rechtenherstel: {error}", eenmalig=offline_fallback)
+    except OSError as error:
+        if supervisor.stopping:
+            return 0
+        hint = rechten_herstel() if error.errno in (errno.EPERM, errno.EACCES) else ""
+        return wachtmelding(f"Opstarten mislukt bij stap '{stap}': {oorzaak(error)}. Controleer of /appdata "
+                            f"schrijfbaar is voor gebruiker 568 en de rechtenwissel lukt. {hint}".rstrip(),
+                            eenmalig=offline_fallback)
+    except (KeyError, ValueError, subprocess.SubprocessError) as error:
         if isinstance(error, ValueError):
             log(f"Opstarten geweigerd: {error}")
         else:
-            log("Opstarten mislukt: controleer of /appdata schrijfbaar is voor gebruiker 568 en de rechtenwissel lukt.")
+            log(f"Opstarten mislukt bij stap '{stap}' ({type(error).__name__}).")
         return 1
     finally:
         if zigbee:
@@ -448,12 +540,45 @@ def main(*, offline_fallback: bool = False, fallback_output=None) -> int:
             os.close(storage_fd)
 
 
-def start() -> int:
-    try:
-        code = main()
-    except Exception as error:  # noqa: BLE001 - elke onverwachte fout moet in het log staan
-        log(f"Opstarten mislukt door een onverwachte fout ({type(error).__name__}).")
-        code = 1
+_vorige_wachtmelding = None
+
+
+def wachtmelding(message: str, *, eenmalig: bool = False) -> int:
+    """Elke 30 s een nieuwe poging: herhaal alleen een gewijzigde melding in het log. Het eenmalige
+    terugvalprogramma wacht niet; dat meldt de oorzaak en stopt met code 1."""
+    global _vorige_wachtmelding
+    if eenmalig:
+        log(message)
+        return 1
+    if message != _vorige_wachtmelding:
+        log(f"{message} De app controleert elke {HERCONTROLE} seconden opnieuw en gaat zelf door zodra het klopt; "
+            "tot dan is de healthcheck unhealthy.")
+    _vorige_wachtmelding = message
+    return WACHT
+
+
+def wacht(seconden: float) -> bool:
+    """Wacht tussen twee pogingen; True als een stop binnenkwam."""
+    gestopt = []
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, lambda *_: gestopt.append(True))
+    einde = time.monotonic() + seconden
+    while not gestopt and time.monotonic() < einde:
+        time.sleep(0.25)
+    return bool(gestopt)
+
+
+def start(*, versiebewaking: bool = False) -> int:
+    while True:
+        try:
+            code = main(versiebewaking=versiebewaking)
+        except Exception as error:  # noqa: BLE001 - elke onverwachte fout moet in het log staan
+            log(f"Opstarten mislukt door een onverwachte fout ({type(error).__name__}).")
+            code = 1
+        if code != WACHT:
+            break
+        if wacht(HERCONTROLE):
+            return 0
     if code:
         log("De container stopt over 60 seconden, zodat TrueNAS deze melding kan tonen.")
     return runtime.blijf_zichtbaar(code) if code else 0

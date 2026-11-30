@@ -368,24 +368,36 @@ class Trial:
         docker("run", "--rm", "--network", "none", "--user", "0", "--entrypoint", "/bin/sh",
                "--mount", f"type=volume,source={volume},target=/appdata", self.image,
                "-ec", "chown 568:568 /appdata && chmod 0770 /appdata", timeout=120)
-        for label, user, options in (
-            ("truenas-root", None, ()),
-            ("truenas-568", "568:568", ("--cap-drop", "ALL", "--security-opt", "no-new-privileges")),
+        for label, user, options, entrypoint in (
+            ("truenas-root", None, (), (*PYTHON, "-m", "shc_allinone.start")),  # vast startpad uit CUSTOM_APP.md
+            ("truenas-568", "568:568", ("--cap-drop", "ALL", "--security-opt", "no-new-privileges"), ()),
         ):
-            naam = self.container(label, volume, user=user, options=options)
+            naam = self.container(label, volume, user=user, options=options, entrypoint=entrypoint)
             self.healthy(naam)
             docker("stop", naam)
         print("Datasetpreset Apps: healthy als root en als 568:568 zonder capabilities.", flush=True)
+        # Dezelfde binding als de workerhash: opslag van nieuwere software weigert deze image via het vaste startpad.
+        self.volume_python("nieuwer", volume, "from pathlib import Path; "
+                           "Path('/appdata/app/softwareversie').write_text('999.0.0 ' + 'f' * 64 + '\\n')")
+        geweigerd = self.container("ouder", volume, user=None, entrypoint=(*PYTHON, "-m", "shc_allinone.start"))
+        within(lambda: b"draaide al met software 999.0.0" in self.logs(geweigerd), "Oudere build niet geweigerd")
+        assert not any(worker for _, _, _, worker in self.processes(geweigerd, "shc_allinone.start").values())
+        docker("stop", "--time", "30", geweigerd, timeout=60)
+        print("Vast startpad: oudere build op nieuwere opslag geweigerd vóór de diensten.", flush=True)
 
     def formulier(self):
         versie = (Path(__file__).resolve().parents[2] / "VERSION").read_text().strip()
         module = self.startmodule()
         volume = self.storage("appdata")
         clusters = []
-        for stap in ("installatie", "herstart"):
-            naam = self.container(stap, volume, user=None, entrypoint=(*PYTHON, "-m", module))
+        # Bestaande installatie met het oude startpad (start_<hash>), daarna het vaste startpad uit CUSTOM_APP.md.
+        for stap, startpad in (("installatie", module), ("herstart", "shc_allinone.start")):
+            naam = self.container(stap, volume, user=None, entrypoint=(*PYTHON, "-m", startpad))
             self.healthy(naam)
-            self.service_rights(naam, root=True, module=module)
+            self.service_rights(naam, root=True, module=startpad)
+            software = self.exec(naam, "cat", "/opt/shc/software").stdout
+            assert software == self.exec(naam, "cat", "/appdata/app/softwareversie").stdout
+            assert software.split()[1].decode() == module.rsplit("_", 1)[1]
             self.exec(naam, *PYTHON, "-c", "from shc_allinone.runtime import NGINX_HEALTH, http_status; "
                       "assert http_status(NGINX_HEALTH.removesuffix('/healthz') + '/readyz') == 200")
             assert self.exec(naam, "cat", "/app/VERSION").stdout.decode().strip() == versie
@@ -814,13 +826,17 @@ assert http_status(base + "/readyz") == 503
         assert docker("wait", no_capability).stdout.strip() == b"1"
         assert b"rechtenwissel" in self.logs(no_capability)
         bad_storage = self.container("geen-opslag", user="568", options=("--read-only",))
-        within(lambda: b"stopt over 60 seconden" in self.logs(bad_storage), "Startfout zonder melding")
-        assert b"schrijfbaar" in self.logs(bad_storage)
-        # TrueNAS toont het log alleen zolang de container draait; stoppen eindigt het wachten direct.
-        time.sleep(5)
+        within(lambda: b"controleert elke 30 seconden opnieuw" in self.logs(bad_storage), "Startfout zonder melding")
+        logs = self.logs(bad_storage)
+        assert b"schrijfbaar" in logs and b"Opstarten mislukt bij stap '" in logs, logs[-2000:]
+        # Geen stop en geen crashlus: de bewaker wacht (unhealthy) en controleert opnieuw; stoppen eindigt direct.
+        time.sleep(35)
         assert self.state(bad_storage).startswith("running"), self.state(bad_storage)
+        assert self.logs(bad_storage).count(b"Opstarten mislukt bij stap") == 1
+        begin = time.monotonic()
         docker("stop", "--time", "30", bad_storage, timeout=60)
-        assert docker("wait", bad_storage).stdout.strip() == b"1"
+        assert time.monotonic() - begin < 10
+        assert docker("wait", bad_storage).stdout.strip() == b"0"
 
 
 def main():

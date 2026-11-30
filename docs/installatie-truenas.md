@@ -4,11 +4,11 @@ Gebruik **Apps › Discover Apps › Custom App**. De standaard Custom App met �
 
 ## Opslag en formulier
 
-Kies voor de eerste installatie een lege dataset voor `/appdata`. De voorgestelde hostpoort is 8088. Kies een vrije poort en leg de startmodule vast die de image voor deze versie in het logboek toont. De formulierhandleiding geeft de invulvolgorde, de optionele Zigbee-stick en de controles vóór ingebruikname. [Velden van de standaard Custom App](../deploy/truenas/CUSTOM_APP.md)
+Kies voor de eerste installatie een lege dataset voor `/appdata`. De voorgestelde hostpoort is 8088. Kies een vrije poort en het vaste startpad `shc_allinone.start`. De formulierhandleiding geeft de invulvolgorde, de optionele Zigbee-stick en de controles vóór ingebruikname. [Velden van de standaard Custom App](../deploy/truenas/CUSTOM_APP.md)
 
 ## Updaten en terugdraaien
 
-Maak vóór de update een volledige, gecontroleerde back-up. Stop de app en maak een snapshot van de gehele dataset, inclusief `secrets` en de Zigbee-map. Kies de nieuwe vaste tag in het formulier en leg tegelijk de bijbehorende startmodule uit **Opslag en formulier** vast, ook bij een bestaande installatie. Laat deze configuratie bij een terugval staan en gebruik voor de kloon de afzonderlijke terugvalapp. De bewaker controleert de pre-migratiedump voordat hij de transactie met de schemawijzigingen start.
+Maak vóór de update een volledige, gecontroleerde back-up. Stop de app en maak een snapshot van de gehele dataset, inclusief `secrets` en de Zigbee-map. Kies de nieuwe vaste tag in het formulier. Het startpad `shc_allinone.start` blijft staan. Staat er nog een `shc_allinone.start_…`-argument van 0.3.2 of ouder, vervang dat eenmalig door `shc_allinone.start`. Laat deze configuratie bij een terugval staan en gebruik voor de kloon de afzonderlijke terugvalapp. De bewaker controleert de pre-migratiedump voordat hij de transactie met de schemawijzigingen start.
 
 Bij een ontbrekende sleutel of onherkende indeling stopt de app. Bewaar de dataset en de snapshot. Maak op aparte opslag een schrijfbare kloon van de snapshot. Laat de oude app gestopt. Kies voor die kloon in het formulier de **huidige** image en het eenmalige startprogramma voor terugval. Dat voert intern `shc-api prepare-connector-fallback` uit. De stappen voor het formulier staan onder [Offline terugvalkopie voorbereiden](onderhoud.md#offline-terugvalkopie-voorbereiden).
 

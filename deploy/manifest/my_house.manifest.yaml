@@ -96,7 +96,7 @@ upgrade:
   migrations: true
   tag_only_rollback_safe: false
   notes_nl: >-
-    Leg de versietag, digest en startmodule vast. Bereid een schrijfbare kloon van de pre-updatesnapshot
+    Leg de versietag en digest vast; het startpad shc_allinone.start blijft gelijk. Bereid een schrijfbare kloon van de pre-updatesnapshot
     offline voor met de huidige image. Start de bijpassende oudere versie pas op de vrijgegeven kloon
     met het gecontroleerde startbestand en het terugval-ID uit de onderhoudsprocedure.
 decisions_required: [D01, D02, D03, D12, D13, D14, D16]
@@ -108,7 +108,7 @@ compatibility:
 post_install_checks:
   - id: startmodule_vastgelegd
     soort: handmatig
-    beschrijving_nl: Controleer of de startmodule van deze image in het formulier is vastgelegd zoals in CUSTOM_APP.md.
+    beschrijving_nl: Controleer of het formulier het vaste startpad shc_allinone.start gebruikt zoals in CUSTOM_APP.md.
   - id: beheerder_ingesteld
     soort: handmatig
     beschrijving_nl: Maak bij de eerste start de lokale beheerder aan en controleer de aanmelding in de webapp.

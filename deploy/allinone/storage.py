@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from .runtime import GID, UID
+from .runtime import DATA, GID, UID
 
 ASSETS = Path("/opt/shc")
 ZIGBEE = Path("/dev/zigbee")
@@ -37,12 +37,40 @@ METADATA = 0x120088
 INHERIT_FLAGS = 0x0F  # FILE_, DIRECTORY_, NO_PROPAGATE_ en INHERIT_ONLY_ACE
 ACE_FLAGS = INHERIT_FLAGS | 0x40 | 0x80  # plus IDENTIFIER_GROUP en INHERITED: NFS41_FLAGS in zpl_xattr.c
 SPECIAL = {1: "owner@", 2: "group@", 3: "everyone@"}
-RECHTEN_HERSTEL = (
-    "Herstel: eigenaar 568:568, modus 0600 (map secrets 0700) en geen ACL-regel die anderen dan apps (568), "
-    "root of builtin_administrators toegang geeft. Start de app daarvoor eenmalig zonder Custom User: dan zet de "
-    "app dit zelf goed. Of kies in TrueNAS bij de dataset Edit Permissions → Strip ACL en zet daarna in de shell "
-    "chown 568:568 en chmod 600 op dit bestand (/appdata is de datasetmap)."
-)
+
+
+class RechtenFout(ValueError):
+    """De rechten van de opslag weigeren de start; de bewaker wacht op herstel en controleert opnieuw."""
+
+
+def dataset_naam(mountinfo: Path = Path("/proc/self/mountinfo")) -> str:
+    """De ZFS-dataset achter /appdata, zoals de kernel die in mountinfo noemt (veld na het streepje)."""
+    try:
+        for line in mountinfo.read_text().splitlines():
+            fields = line.split()
+            if len(fields) > 4 and fields[4] == str(DATA) and "-" in fields:
+                dash = fields.index("-")
+                if fields[dash + 1:dash + 2] == ["zfs"] and len(fields) > dash + 2:
+                    name = fields[dash + 2].replace("\\040", " ")
+                    return name if fields[3] == "/" else f"{name} (map {fields[3]})"
+    except OSError:
+        pass
+    return f"die aan {DATA} is gekoppeld"
+
+
+def rechten_herstel() -> str:
+    return (
+        f"Herstel: Strip ACL (recursief) op de dataset {dataset_naam()} in TrueNAS (Datasets → Edit Permissions), "
+        "met eigenaar en groep apps (568:568). Start de app zonder Custom User: dan zet zij zelf modus 0600 op de "
+        "sleutels (map secrets 0700). Ook toegestaan is een NFSv4-ACL waarin alleen owner@, apps (568), root en "
+        "builtin_administrators (544) meer dan metadata krijgen."
+    )
+
+
+def weigering(wat: str, info: os.stat_result, reason: str, error: OSError | None = None) -> str:
+    fout = f", errno {errno.errorcode.get(error.errno, error.errno)}: {error.strerror}" if error else ""
+    return (f"{wat} (eigenaar {info.st_uid}:{info.st_gid}, modus {stat.S_IMODE(info.st_mode):04o}{fout}): "
+            f"{reason}. {rechten_herstel()}")
 
 
 def check_layout(data: Path) -> bool:
@@ -165,17 +193,18 @@ def directory(path: Path) -> None:
         raise ValueError(f"De opslagmap {path.name} is geen gewone map.")
     try:
         path.chmod(0o700)
-    except PermissionError:
+    except PermissionError as error:
         # ZFS met aclmode restricted weigert chmod bij een uitgebreide NFSv4-ACL; die volstaat als ze privé is.
         fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
+            info = os.fstat(fd)
             acl = nfs4_acl(fd)
-            reason = acl_refusal(acl, os.fstat(fd)) if acl is not None else "chmod is geweigerd"
+            reason = acl_refusal(acl, info) if acl is not None else "chmod is geweigerd"
         finally:
             os.close(fd)
         if reason:
-            message = f"De map {path} kan niet op modus 0700 worden gezet: {reason}."
-            raise ValueError(f"{message} {RECHTEN_HERSTEL}") from None
+            raise RechtenFout(weigering(f"De map {path} kan niet op modus 0700 worden gezet", info, reason,
+                                        error)) from None
 
 
 def sync_directory(path: Path) -> None:
@@ -206,7 +235,8 @@ def read_private(path: Path, limit: int = 4096) -> str:
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as source:
         reason = private_refusal(source.fileno())
         if reason:
-            raise ValueError(f"De bestandsrechten van {path} zijn ongeldig: {reason}. {RECHTEN_HERSTEL}")
+            raise RechtenFout(weigering(f"De bestandsrechten van {path} zijn ongeldig", os.fstat(source.fileno()),
+                                        reason))
         try:
             raw = source.read(limit + 1)
         except UnicodeError:
@@ -240,6 +270,7 @@ def acl_refusal(data: bytes, info: os.stat_result) -> str | None:
         entries = acl_entries(data)
     except ValueError:
         return "de NFSv4-ACL is onleesbaar"
+    weg = []
     for kind, flags, special, mask, who in entries:
         if kind > 3 or flags & ~ACE_FLAGS or special & ~1:
             return f"de NFSv4-ACL bevat een onbekend regeltype of onbekende vlag (type {kind}, vlaggen {flags:#x})"
@@ -252,9 +283,9 @@ def acl_refusal(data: bytes, info: os.stat_result) -> str | None:
             party = ("groep" if flags & 0x40 else "gebruiker", who)
             name = f"{party[0]} {who}"
         # De aanroeper bewijst dat de eigenaar de app-gebruiker 568 is.
-        if party not in {("gebruiker", info.st_uid), ("gebruiker", 0), ("groep", ADMIN_GID)}:
-            return f"de NFSv4-ACL geeft {name} toegang (masker {mask:#x})"
-    return None
+        if party not in {("gebruiker", info.st_uid), ("gebruiker", UID), ("gebruiker", 0), ("groep", ADMIN_GID)}:
+            weg.append(f"{name} (masker {mask:#x})")
+    return f"de NFSv4-ACL geeft {', '.join(weg)} toegang; deze regels moeten weg" if weg else None
 
 
 def private_refusal(fd: int) -> str | None:
@@ -305,11 +336,16 @@ def strip_acls(data: Path) -> list[str]:
                               for kind, flags, special, _, _ in acl_entries(acl))
             except ValueError:
                 trivial = False
-            if not trivial:
-                os.setxattr(fd, NFS4_ACL, b"")  # Als root met CAP_FOWNER; houdt de huidige modus aan.
-                changed.append(f"NFSv4-ACL van {path} teruggebracht tot de Unix-modus ({reason}).")
-            if secret:
-                os.fchmod(fd, 0o600)  # Na Strip ACL is de ACL triviaal, dus ook aclmode restricted staat dit toe.
+            try:
+                if not trivial:
+                    os.setxattr(fd, NFS4_ACL, b"")  # Als root met CAP_FOWNER; houdt de huidige modus aan.
+                    changed.append(f"NFSv4-ACL van {path} teruggebracht tot de Unix-modus ({reason}).")
+                if secret:
+                    os.fchmod(fd, 0o600)  # Na Strip ACL is de ACL triviaal, dus ook aclmode restricted staat dit toe.
+            except PermissionError as error:
+                # ZFS met aclmode restricted weigert setacl en chmod (EPERM); niet omzeilen, wel precies melden.
+                raise RechtenFout(weigering(f"De NFSv4-ACL van {path} kan niet worden aangescherpt", info, reason,
+                                            error)) from None
         finally:
             os.close(fd)
     return changed
