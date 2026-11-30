@@ -11,6 +11,12 @@ export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 export async function settled(page: Page) {
   await expect(page.locator('main h1, .auth h1').first()).toBeVisible();
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 15_000 });
+  // Een nog lopende kleurovergang geeft axe een tussenkleur (color-contrast); wacht tot eindige animaties klaar zijn.
+  await page.evaluate(() =>
+    Promise.all(
+      document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
 }
 
 export async function axe(page: Page, what: string) {

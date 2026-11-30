@@ -222,6 +222,19 @@ class Zigbee:
                 stop_child(process)
 
 
+def psql_answer(env: dict, query: str, database: str) -> bytes | None:
+    """Antwoord van de ingebouwde PostgreSQL; None bij fout of time-out (onder belasting kan psql traag zijn)."""
+    try:
+        test = subprocess.run(  # noqa: S603 - vaste socket en queries
+            ["psql", "-XAtq", "-d", database, "-c", query],  # noqa: S607 - ingebouwde PostgreSQL-client
+            env=env, check=False, timeout=15,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+    except subprocess.TimeoutExpired:
+        return None
+    return test.stdout.strip() if test.returncode == 0 else None
+
+
 class Supervisor:
     def __init__(self, env: dict[str, str], *, fallback_output=None):
         self.env = env
@@ -284,12 +297,7 @@ class Supervisor:
         self.start("postgres", ["postgres", "-D", str(pgdata), "-c", "listen_addresses=",
                                "-c", f"unix_socket_directories={PG_SOCKET}", "-c", "unix_socket_permissions=0700"])
         def database_answer(query: str, database: str = "postgres") -> bytes | None:
-            test = subprocess.run(  # noqa: S603 - vaste socket en queries
-                ["psql", "-XAtq", "-d", database, "-c", query],  # noqa: S607 - ingebouwde PostgreSQL-client
-                env=self.env, check=False, timeout=3,
-                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            )
-            return test.stdout.strip() if test.returncode == 0 else None
+            return psql_answer(self.env, query, database)
         self.wait(lambda: database_answer("SELECT 1") == b"1", "PostgreSQL")
         if not self.new_storage:
             found = database_answer("SELECT 1 FROM pg_database WHERE datname = 'shc'")
