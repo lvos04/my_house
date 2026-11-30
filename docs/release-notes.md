@@ -10,6 +10,12 @@ Smart Home Control: één lokale app voor Hue, Gree-airco, HomeWizard en Zigbee,
 - **GitHub-release vanaf 0.3.0.** Gebruik de releasebijlage `digests.json` voor de vaste tag en digest van de alles-in-één-image. De bijbehorende pakketlijst staat in `sbom.spdx.json`. [Custom App-formulier](../deploy/truenas/CUSTOM_APP.md)
 - **Android bij een release met APK.** Download de bijgevoegde APK en installeer die (toestaan: *installeren uit onbekende bron*). Koppel via **Account › Telefoons** in de web-app. Had je de testversie 0.1.0 met de tijdelijke sleutel? Verwijder die eerst en koppel opnieuw.
 
+## Wat is er nieuw in 0.3.3
+
+- **Eerst doen bij bijwerken vanaf 0.3.0, 0.3.1 of 0.3.2: wissel eenmalig het startargument.** Vervang in hetzelfde **Edit** waarin je de Tag op 0.3.3 zet het laatste argument `shc_allinone.start_…` door `shc_allinone.start`, en sla op met **Update**. Laat je het oude argument staan, dan stopt de container direct met `No module named shc_allinone.start_…` en start TrueNAS hem steeds opnieuw (herstartlus). Vanaf 0.3.3 blijft dit argument bij elke update gelijk. [Updaten en terugdraaien](../deploy/truenas/CUSTOM_APP.md#updaten-en-terugdraaien)
+- **Wachten op rechtenherstel:** weigert ZFS het terugbrengen van de ACL van de dataset, dan stopt de app niet meer maar toont ze in **Workloads → View Logs** **Wacht op rechtenherstel** met het pad en de herstelstap. Kies dan bij de dataset **Edit Permissions → Strip ACL**, recursief, met eigenaar en groep `apps` (568). De app controleert elke 30 seconden opnieuw en start vanzelf. Advies: herstart de app na **Strip ACL** eenmalig (**Stop**, daarna **Start**).
+- **Terugzetten naar 0.3.2 of ouder:** die images kennen `shc_allinone.start` niet. Zet dan ook het eigen `shc_allinone.start_…`-argument van die versie terug, of volg de terugvalprocedure. Datasets en instellingen blijven gelijk; er is geen database- of gegevenswijziging.
+
 ## Wat is er nieuw in 0.3.2
 
 - **Dataset met preset Apps:** de start accepteert nu een dataset met de datasetpreset Apps (NFSv4-ACL). Met Custom User uit brengt de app de ACL van haar eigen opslag terug tot de Unix-modus en zet de sleutels op 0600; bestaande sleutels blijven behouden. Bijwerken vanaf 0.3.1: zet bij **Update** de Tag op de nieuwe versie; datasets en instellingen blijven gelijk.
