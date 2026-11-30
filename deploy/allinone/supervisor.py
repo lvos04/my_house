@@ -232,6 +232,7 @@ class Supervisor:
 
     def stop(self, *_args) -> None:
         self.stopping = True
+        stop_ontvangen()
 
     def reap_adopted(self) -> None:
         # PID 1 kan verweesde nakomelingen erven. Bewaakte kinderen houdt Popen zelf bij.
@@ -557,15 +558,23 @@ def wachtmelding(message: str, *, eenmalig: bool = False) -> int:
     return WACHT
 
 
+_stop = False
+
+
+def stop_ontvangen(*_args) -> None:
+    # Ook een stop die binnenkomt tussen het einde van main() en het wachten telt.
+    global _stop
+    _stop = True
+
+
 def wacht(seconden: float) -> bool:
     """Wacht tussen twee pogingen; True als een stop binnenkwam."""
-    gestopt = []
     for sig in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(sig, lambda *_: gestopt.append(True))
+        signal.signal(sig, stop_ontvangen)
     einde = time.monotonic() + seconden
-    while not gestopt and time.monotonic() < einde:
+    while not _stop and time.monotonic() < einde:
         time.sleep(0.25)
-    return bool(gestopt)
+    return _stop
 
 
 def start(*, versiebewaking: bool = False) -> int:
