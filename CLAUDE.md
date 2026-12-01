@@ -53,3 +53,17 @@ adapter met de bestaande routes.
 - Migraties alleen toevoegend, met voor/na-proef; historische versiewissels staan in `backendproef.sh`.
 - De boiler nooit schakelen, ook niet in tests of simulators.
 - Niets op een echte NAS of met echte apparaten gevalideerd.
+
+## CI-belasting en `[skip ci]`
+
+- `[skip ci]` in een commitmelding mag alleen bij commits zonder code- of configwijziging (bijvoorbeeld alleen notities
+  of docs die geen test leest). Twijfel: niet gebruiken.
+- Een push naar een taakbranch (`ccr-*`, `rol/*`) draait alleen de snelle jobs (backend, web, compose). De zware jobs
+  (e2e, Custom App-rechten en migratiebewijs, images/rooktest/browsertests, Android) draaien bij een PR, een push naar
+  `main` of `hotfix-*`, tags en `workflow_dispatch`.
+- Afvinkroute: definitief afvinken op ccr vereist een groene `workflow_dispatch`-run met de volledige set, of de groene
+  PR. Start: `.lokaal/forgejo/ci.sh start my_house ccr-c133d7a0-kuz1cv ci.yml` (en `android.yml` als de wijziging de
+  app raakt), daarna `VOLLEDIG=1 .lokaal/forgejo/ci.sh wacht my_house <getoonde tip-sha>`. Nooit `release.yml`
+  dispatchen. Een handmatige run wordt nooit door een latere push geannuleerd.
+- `paths-ignore` in `.forgejo/workflows/ci.yml` noemt alleen bestanden die geen job leest; docs die tests controleren
+  (`docs/platform-v2/**`, `docs/onderhoud.md`, README en dergelijke) starten de CI wel.
