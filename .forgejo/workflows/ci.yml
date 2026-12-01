@@ -2,11 +2,35 @@ name: CI
 on:
   push:
     branches-ignore: [main]
+    paths-ignore:
+      # Alleen bestanden die geen job leest of toetst; docs die tests controleren blijven erbuiten.
+      - .lokaal/**
+      - CLAUDE.md
+      - CHANGELOG.md
+      - SECURITY.md
+      - docs/architectuur.md
+      - docs/boiler-regressies.md
+      - docs/implementatieplan.md
+      - docs/ontwerp/INBEDRIJFSTELLING_PEIL_ONTWERP.md
+      - docs/screenshots/**/*.png
   pull_request:
+    paths-ignore:
+      - .lokaal/**
+      - CLAUDE.md
+      - CHANGELOG.md
+      - SECURITY.md
+      - docs/architectuur.md
+      - docs/boiler-regressies.md
+      - docs/implementatieplan.md
+      - docs/ontwerp/INBEDRIJFSTELLING_PEIL_ONTWERP.md
+      - docs/screenshots/**/*.png
   workflow_dispatch:
   # Forgejo leest het bronsecret bij de backendstap van deze lokale workflow.
   workflow_call:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/hotfix-') }}
 permissions:
   contents: read
 defaults:
@@ -16,6 +40,8 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
+  # Zware jobs (e2e, allinone, stack) draaien niet bij een push naar een taakbranch; wel bij PR, main, hotfix-*, tags,
+  # workflow_dispatch en als aangeroepen workflow (edge, release).
   backend:
     runs-on: ubuntu-24.04
     env:
@@ -66,6 +92,7 @@ jobs:
           npm audit --omit=dev --audit-level=high
 
   e2e:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
@@ -135,6 +162,7 @@ jobs:
           JL_MANIFEST="$RUNNER_TEMP/validator/bin/jl-manifest" /usr/bin/python3 -m unittest -v infra.tests.manifestproef
 
   allinone:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/tags/')
     name: Custom App-rechten en migratiebewijs
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -167,6 +195,7 @@ jobs:
         run: docker image rm "my_house-aio-proef:$SHC_VERSION" "my_house-aio:$SHC_VERSION" || true
 
   stack:
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/hotfix-') || startsWith(github.ref, 'refs/tags/')
     name: Images, scan, rooktest en browsertests
     runs-on: ubuntu-24.04
     timeout-minutes: 75

@@ -1,10 +1,15 @@
 name: Android
 on:
   push:
+    # Alleen zware jobs: geen run op taakbranches (anders een geheel overgeslagen run).
+    branches: [main, 'hotfix-*']
     paths: ["apps/android/**", "design/ontwerptaal/tokens.json", ".forgejo/workflows/android.yml", ".forgejo/actions/android/**"]
   pull_request:
     paths: ["apps/android/**", "design/ontwerptaal/tokens.json", ".forgejo/workflows/android.yml", ".forgejo/actions/android/**"]
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') && github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/hotfix-') }}
 permissions:
   contents: read
 jobs:
