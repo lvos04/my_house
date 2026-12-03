@@ -4,6 +4,7 @@ Wat er per versie verandert. De uitgebreide uitleg per release staat in `docs/re
 
 ## Sinds de uitgave van 0.3.0
 
+- Wachtwoord vergeten voor de enige beheerder: `python -m shc_allinone.herstelcode` in de Shell van de app toont een eenmalige herstelcode (15 minuten, vijf pogingen), alleen in die terminal. Op het inlogscherm stelt **Wachtwoord vergeten?** daarmee een nieuw wachtwoord in; alle sessies en telefoons van de beheerder worden afgemeld. Werkt alleen bij precies één beheerder. Geen databasemigratie. [Wachtwoord vergeten](docs/onderhoud.md#wachtwoord-vergeten)
 - Klimaat en Overzicht vermelden de meettijd bij oude sensorwaarden. De thermostaat toont een oude kamertemperatuur als ‘Laatst bekend’. Een nieuwe temperatuurmeting ververst alleen de temperatuur. De browserproef controleert deze overgang op 390, 768 en 1440 px. [Testlog en schermafdrukken](docs/testlog.md)
 
 ## 0.3.3

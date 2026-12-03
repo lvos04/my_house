@@ -311,7 +311,31 @@ porties, zodat de database niet lang bezig is.
 Een ingelogde beheerder kan bij **Account › Gebruikers** het wachtwoord van een andere gebruiker opnieuw
 instellen of diens account ontgrendelen. Na een wachtwoordreset vervallen de bestaande sessies en
 telefoonkoppelingen van die gebruiker. Je eigen wachtwoord wijzig je bij **Account › Wachtwoord wijzigen**
-met je huidige wachtwoord. Zonder toegankelijk beheerdersaccount is er geen zelfherstel via de webapp.
+met je huidige wachtwoord. Zonder toegankelijk beheerdersaccount is er geen zelfherstel via alleen de webapp:
+je hebt dan de Shell van de app nodig.
+
+### Herstelcode voor de enige beheerder
+
+Is er precies één beheerder en is diens wachtwoord vergeten, dan maak je een eenmalige herstelcode:
+
+1. Open in TrueNAS **Apps**, kies de app **my_house** en daarna **Shell** (bij de container van de app).
+2. Typ `python -m shc_allinone.herstelcode` en druk op Enter. De terminal toont **Herstelcode:** met een code
+   als `ABCD-EFGH-JKLM-NPQR`.
+3. Kies op het inlogscherm **Wachtwoord vergeten?**, vul de code en twee keer een nieuw wachtwoord van minstens
+   12 tekens in en kies **Wachtwoord instellen**.
+4. Log in met het nieuwe wachtwoord.
+
+De code verschijnt alleen in die terminal, niet in het containerlog, de database (daar staat alleen een
+hash), het auditlog of een melding. Ze werkt één keer en 15 minuten lang. Na vijf foute codes vervalt ze en moet
+je een nieuwe maken; te veel pogingen vanaf één adres geven eerst een wachttijd. Een nieuwe code vervangt de vorige.
+Na het instellen zijn alle sessies van de beheerder afgemeld en alle gekoppelde telefoons ingetrokken: koppel ze
+opnieuw via **Account › Telefoons**. Het auditlog vermeldt het maken en het gebruik van de code, zonder de code.
+
+Bij twee of meer beheerders (ook uitgeschakelde) weigert het commando: laat dan een andere beheerder je
+wachtwoord opnieuw instellen bij **Account › Gebruikers**. Wie de Shell van de app kan openen, kan zo het
+beheerderswachtwoord vervangen; geef toegang tot TrueNAS daarom alleen aan wie de woning ook mag beheren.
+
+### Zonder Shell en zonder beheerder
 
 Kun je met geen van beide beheerders meer inloggen, kies dan een volledige `.shcbak` waarvoor je de
 wachtwoordzin én een beheerderswachtwoord uit die back-up nog kent. Stop de oorspronkelijke app en

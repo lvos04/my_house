@@ -820,8 +820,21 @@ proefinstanties. Gebruik alleen fictieve gegevens en per test gegenereerde sleut
 
 ### Wachtwoord vergeten
 
-**Uitgesteld, keuze gebruiker.** Voor herstel van het enige beheerdersaccount is een geverifieerd
-herstelkanaal nodig. De uitgifte, route en knop blijven buiten deze bouwronde. De gebruiker kiest het kanaal.
+Besluit gebruiker 2026-12-03: het herstelkanaal is de Shell van de app-container. Wie die Shell in TrueNAS kan
+openen, geldt als beheerder van de installatie. `python -m shc_allinone.herstelcode` (in de ontwikkelstack
+`shc-api herstelcode`) maakt een eenmalige code van 16 tekens die alleen in die terminal verschijnt. De database
+bewaart alleen de SHA-256 met vervaltijd. De code werkt één keer, 15 minuten, en vervalt na vijf foute pogingen.
+Per adres geldt daarnaast de bestaande pogingsgrens. Ze werkt alleen bij precies één beheerder (uitgeschakelde
+tellen mee). Na gebruik zijn alle sessies en telefoons van de beheerder ingetrokken. Het auditlog krijgt
+`recovery_code_issued`, `recovery_failed`, `recovery_refused` en `password_recovered`, zonder de code.
+
+| Toestand | Zichtbare tekst en vervolg | Peil |
+|---|---|---|
+| Inloggen | Secundaire knop **Wachtwoord vergeten?** onder **Inloggen**. Alleen bij inloggen, niet bij de eerste start. | Bestaande `btn` |
+| Formulier | Kop **Wachtwoord vergeten**, uitleg met het Shell-commando, velden **Herstelcode**, **Nieuw wachtwoord**, **Herhaal nieuw wachtwoord**; **Wachtwoord instellen** en **Terug naar inloggen**. Focus op het codeveld. | Bestaande `card`, `field`, `muted small` |
+| Bezig | **Bezig…** op de knop, die dan uit staat. | Zoals inloggen |
+| Fout | De servertekst in `error-text` met `role="alert"`: code klopt niet of verlopen, niet precies één beheerder, te kort wachtwoord of te veel pogingen. Een te kort of afwijkend herhaald wachtwoord wordt vooraf gemeld zonder de code te gebruiken. | Zoals inloggen |
+| Ingesteld | Terug naar **Inloggen** met de melding dat sessies en telefoons zijn afgemeld. | `note info`, `role="status"` |
 
 ## 20. Sensorwaarden op telefoon, tablet en desktop (S-P3-765)
 

@@ -7,12 +7,12 @@ import uuid
 import httpx
 import pytest
 from fastapi.routing import APIRoute
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, text, update
 
 from shc_api.db import sessionmaker
 from shc_api.deps import require_admin
 from shc_api.errors import api_error
-from shc_api.models import ApiClient, User
+from shc_api.models import ApiClient, AuditLog, Setting, User
 from shc_api.routers.users import ensure_other_admin
 from shc_api.store import set_setting
 
@@ -314,3 +314,114 @@ async def test_audit_middleware_and_endpoint(admin):
     assert len(page1) == 3 and page2 and page2[0]["id"] < page1[-1]["id"]
     assert [x["id"] for x in page1] == sorted((x["id"] for x in page1), reverse=True)
     assert (await admin.get("/audit?limit=1000")).status_code == 422
+
+
+# --- wachtwoord vergeten: eenmalige herstelcode voor de enige beheerder (S-P3-730 punt 2) ----------------------------
+
+NEW_PW = "herstelde-beheerder-789"
+
+
+@pytest.fixture
+async def enige_beheerder(admin, monkeypatch):
+    """A fresh admin that is the only admin for this test; the other admins are viewers until the end."""
+    from shc_api.routers import auth
+
+    monkeypatch.setattr(auth, "_recovery_attempts", auth.AttemptLimiter(auth.RECOVERY_MAX_ATTEMPTS, 900))
+    name = f"enig{uuid.uuid4().hex[:6]}"
+    u = await _user(admin, name, role="admin")
+    async with sessionmaker()() as db:
+        others = (await db.execute(update(User).where(User.role == "admin", User.username != name)
+                                   .values(role="viewer").returning(User.id))).scalars().all()
+        await db.commit()
+    try:
+        yield u
+    finally:
+        async with sessionmaker()() as db:
+            await db.execute(update(User).where(User.id.in_(others)).values(role="admin"))
+            await db.execute(update(User).where(User.username == name).values(role="viewer"))
+            await db.execute(delete(Setting).where(Setting.key == "admin_recovery"))
+            await db.commit()
+
+
+async def _recover(app, code, password=NEW_PW, ip="127.0.0.1"):
+    async with _client(app, ip) as c:
+        return await c.post("/api/v1/auth/recover", json={"code": code, "new_password": password})
+
+
+async def test_herstelcode_werkt_een_keer_en_trekt_alle_toegang_in(enige_beheerder, app, capsys, caplog):
+    from shc_api import cli
+
+    name = enige_beheerder["username"]
+    async with _client(app) as c:
+        oud = await _login(c, name)
+        phone, _ = await _pair(oud, app, "Telefoon")
+        assert await cli._recovery_code(None) == 0
+        out = capsys.readouterr()
+        code = re.search(r"Herstelcode: ([A-Z0-9-]{19})", out.out).group(1)
+        assert code not in out.err and code not in caplog.text
+        r = await _recover(app, code.lower().replace("-", " "), password="te-kort")
+        assert r.status_code == 422  # a refused password does not use up the code
+        r = await _recover(app, code.lower().replace("-", " "))
+        assert r.status_code == 200, r.text
+        assert r.json() == {"sessions_ended": 1, "phones_revoked": 1}
+        assert (await oud.get("/auth/me")).status_code == 401
+    async with _client(app) as c:
+        assert (await c.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {phone}"})).status_code == 401
+        await _login(c, name, NEW_PW)
+    r = await _recover(app, code)
+    assert r.status_code == 401 and r.json()["detail"]["code"] == "recovery_invalid"
+    async with sessionmaker()() as db:
+        logged = (await db.execute(select(AuditLog.action, AuditLog.detail)
+                                   .where(AuditLog.target == name))).all()
+        assert {"recovery_code_issued", "password_recovered"} <= {a for a, _ in logged}
+        assert code not in json.dumps([d for _, d in logged]) and await db.get(Setting, "admin_recovery") is None
+
+
+async def test_herstelcode_verloopt(enige_beheerder, app):
+    from shc_api import cli
+
+    code = await cli.recovery_code()
+    async with sessionmaker()() as db:
+        await db.execute(text("""UPDATE settings SET value = jsonb_set(value, '{v,expires}', '"2020-01-01T00:00:00+00:00"')
+            WHERE key = 'admin_recovery'"""))
+        await db.commit()
+    r = await _recover(app, code)
+    assert r.status_code == 401
+    async with _client(app) as c:
+        await _login(c, enige_beheerder["username"])  # password unchanged
+
+
+async def _beheer_role(role):
+    async with sessionmaker()() as db:
+        await db.execute(update(User).where(User.username == "beheer").values(role=role))
+        await db.commit()
+
+
+async def test_geen_herstelcode_bij_twee_beheerders(enige_beheerder, app, capsys):
+    from shc_api import cli
+
+    code = await cli.recovery_code()
+    await _beheer_role("admin")
+    assert await cli.recovery_code() is None
+    assert await cli._recovery_code(None) == 2
+    assert "precies één actieve beheerder" in capsys.readouterr().err
+    r = await _recover(app, code)  # issued while alone: refused now, and used up
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "recovery_not_sole_admin"
+    await _beheer_role("viewer")
+    assert (await _recover(app, code)).status_code == 401
+    async with _client(app) as c:
+        await _login(c, enige_beheerder["username"])
+
+
+async def test_herstelcode_vervalt_na_vijf_foute_pogingen(enige_beheerder, app):
+    from shc_api import cli
+
+    code = await cli.recovery_code()
+    for _ in range(5):
+        assert (await _recover(app, "AAAA-BBBB-CCCC-DDDD")).status_code == 401
+    assert (await _recover(app, code)).status_code == 429  # this address waits
+    assert (await _recover(app, code, ip=lan(7))).status_code == 401  # the code itself is void
+    async with sessionmaker()() as db:
+        failed = (await db.execute(select(AuditLog.detail).where(AuditLog.action == "recovery_failed")
+                                   .order_by(AuditLog.id.desc()).limit(5))).scalars().all()
+        assert [d["failures"] for d in failed] == [5, 4, 3, 2, 1] and code not in json.dumps(failed)

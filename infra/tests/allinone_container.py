@@ -445,7 +445,28 @@ class Trial:
         name = self.container("rooktest", self.storage("rooktest"), user="568")
         self.healthy(name)
         self.smoke(name, "--zonder-zigbee")
+        self.recovery_code(name)
         docker("stop", name)
+
+    def recovery_code(self, name):
+        # Wachtwoord vergeten (S-P3-730 punt 2): de code staat alleen op de terminal, werkt één keer.
+        for user in ("0", "568"):  # Shell als root of als 568: de code komt van gebruiker 568
+            out = self.exec(name, *PYTHON, "-m", "shc_allinone.herstelcode", user=user).stdout.decode()
+            code = re.search(r"Herstelcode: ([A-Z0-9-]{19})", out).group(1)
+        request = """
+import http.client, json, secrets, sys
+code = sys.stdin.read()
+for expected in (200, 401):
+    conn = http.client.HTTPConnection("localhost", 8080, timeout=5)
+    body = json.dumps({"code": code, "new_password": secrets.token_urlsafe(18)})
+    conn.request("POST", "/api/v1/auth/recover", body, {"Content-Type": "application/json"})
+    assert conn.getresponse().status == expected, expected
+    conn.close()
+"""
+        self.exec(name, *PYTHON, "-c", request, content=code.encode())
+        if code.encode() in self.logs(name):
+            raise AssertionError("De herstelcode staat in het containerlog")
+        print("Herstelcode: alleen op de terminal, één keer bruikbaar.", flush=True)
 
     def unavailable(self):
         name = self.container("api-uit", self.storage("api-uit"), entrypoint=(*PYTHON, "-c", API_GESTOPT))

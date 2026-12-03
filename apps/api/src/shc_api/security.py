@@ -248,6 +248,16 @@ def new_pairing_code() -> str:
     return f"{raw[:4]}-{raw[4:]}"
 
 
+def new_recovery_code() -> str:
+    raw = "".join(secrets.choice(_CODE_ALPHABET) for _ in range(16))  # 80 bits
+    return "-".join(raw[i:i + 4] for i in range(0, 16, 4))
+
+
+def normalize_recovery_code(code: str) -> str:
+    c = "".join(ch for ch in code.upper() if ch.isalnum())
+    return "-".join(c[i:i + 4] for i in range(0, len(c), 4))
+
+
 def normalize_pairing_code(code: str) -> str:
     c = "".join(ch for ch in code.upper() if ch.isalnum())
     return f"{c[:4]}-{c[4:]}"

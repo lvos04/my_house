@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 import math
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -14,7 +15,7 @@ from ..errors import api_error
 from ..events import publish_auth_revoked
 from ..migration_source import locked_pause, login_event, login_journal, logins_closed
 from ..models import Session as WebSession
-from ..models import User
+from ..models import Setting, User
 from ..security import (
     MIN_PASSWORD_LENGTH,
     AttemptLimiter,
@@ -22,7 +23,9 @@ from ..security import (
     dummy_verify_async,
     hash_password_async,
     lockout_seconds,
+    new_recovery_code,
     new_token,
+    normalize_recovery_code,
     token_hash,
     verify_password_async,
 )
@@ -37,6 +40,13 @@ IP_ATTEMPT_FACTOR = 4
 _attempts = AttemptLimiter(
     get_settings().login_max_attempts * IP_ATTEMPT_FACTOR, get_settings().login_window_s, max_keys=10_000
 )
+
+# One-time recovery code for the only admin (S-P3-730 point 2). Issued only by `shc-api herstelcode` in the
+# app container's shell, so it appears only in that terminal. The settings row keeps the SHA-256 of the code.
+RECOVERY_KEY = "admin_recovery"
+RECOVERY_TTL = timedelta(minutes=15)
+RECOVERY_MAX_ATTEMPTS = 5  # wrong codes before the code is void, from any address
+_recovery_attempts = AttemptLimiter(RECOVERY_MAX_ATTEMPTS, get_settings().login_window_s, max_keys=10_000)
 
 
 def user_view(u: User) -> dict:
@@ -229,6 +239,79 @@ async def login(body: Credentials, request: Request, response: Response, db: DB)
     assert user is not None
     await record(db, user.username, "login", ip=ip)
     return await _start_session(db, user, request, response)
+
+
+async def sole_admin(db: DB) -> User | None:
+    """The only admin account, or None when there are zero or several (disabled admins count too)."""
+    admins = (await db.execute(select(User).where(User.role == "admin").limit(2))).scalars().all()
+    return admins[0] if len(admins) == 1 and not admins[0].disabled else None
+
+
+async def issue_recovery_code(db: DB) -> str:
+    """New one-time code for the only admin; replaces an earlier one. The caller commits and shows the
+    code only to the person at the terminal. Raises LookupError without exactly one active admin."""
+    await db.execute(select(func.pg_advisory_xact_lock(42_4243)))
+    user = await sole_admin(db)
+    if user is None:
+        raise LookupError("not exactly one admin")
+    code = new_recovery_code()
+    expires = datetime.now(UTC) + RECOVERY_TTL
+    await db.merge(Setting(key=RECOVERY_KEY, value={"v": {
+        "hash": token_hash(code), "user_id": str(user.id), "expires": expires.isoformat(), "failed": 0}}))
+    await audit(db, "shell", "recovery_code_issued", user.username, expires=expires.isoformat())
+    return code
+
+
+class Recovery(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+def _bad_code() -> HTTPException:
+    return api_error(401, "recovery_invalid", "De herstelcode klopt niet of is verlopen. Maak zo nodig een nieuwe.")
+
+
+@router.post("/recover")
+async def recover(body: Recovery, request: Request, db: DB) -> dict:
+    """Set a new password for the only admin with the one-time code from `shc-api herstelcode`. The code
+    works once, for 15 minutes and for 5 wrong tries; all sessions and phones of the admin are revoked."""
+    ip = client_ip(request)
+    if _recovery_attempts.blocked(ip):
+        raise too_many(_recovery_attempts.retry_after(ip))
+    if len(body.new_password) < MIN_PASSWORD_LENGTH:
+        raise api_error(422, "validation_error", f"Wachtwoord moet minimaal {MIN_PASSWORD_LENGTH} tekens zijn.")
+    row = await db.get(Setting, RECOVERY_KEY, with_for_update=True)
+    state = row.value.get("v") if row else None
+    if not state or datetime.fromisoformat(state["expires"]) <= datetime.now(UTC):
+        _recovery_attempts.hit(ip)
+        if row:
+            await db.delete(row)
+            await db.commit()
+        raise _bad_code()
+    if not hmac.compare_digest(token_hash(normalize_recovery_code(body.code)), state["hash"]):
+        _recovery_attempts.hit(ip)
+        failed = state["failed"] + 1
+        if failed >= RECOVERY_MAX_ATTEMPTS:
+            await db.delete(row)
+        else:
+            row.value = {"v": {**state, "failed": failed}}
+        await audit(db, "herstelcode", "recovery_failed", failures=failed, ip=ip)
+        await db.commit()
+        raise _bad_code()
+    user = await sole_admin(db)
+    await db.delete(row)  # one use, also when refused below
+    if user is None or str(user.id) != state["user_id"]:
+        await audit(db, "herstelcode", "recovery_refused", ip=ip)
+        await db.commit()
+        raise api_error(409, "recovery_not_sole_admin",
+                        "Herstel met een herstelcode kan alleen bij precies één beheerder.")
+    user.password_hash = await hash_new_password(body.new_password)
+    user.password_changed_at = datetime.now(UTC)
+    user.failed_logins, user.locked_until = 0, None
+    ended, revoked = await revoke_access(db, user.id, reason="password_recovered")
+    await audit(db, "herstelcode", "password_recovered", user.username, sessions=ended, phones_revoked=revoked, ip=ip)
+    await db.commit()
+    return {"sessions_ended": ended, "phones_revoked": revoked}
 
 
 @router.post("/logout", status_code=204)

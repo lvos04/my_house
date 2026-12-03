@@ -17,7 +17,66 @@ export function signoutText(code: string | undefined, reason: string | undefined
   return 'Je sessie is beëindigd. Log opnieuw in.';
 }
 
+/** Wachtwoord vergeten: only the sole admin, with a one-time code that the app's shell shows (S-P3-730). */
+function RecoverForm({ onDone }: { onDone: (message: string | null) => void }) {
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  const m = useMutation({
+    mutationFn: () => api.recoverPassword(code, password),
+    onSuccess: () => onDone('Je wachtwoord is ingesteld. Alle sessies en gekoppelde telefoons zijn afgemeld. Log in met je nieuwe wachtwoord.'),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    if (password.length < 12) return setLocalError('Kies een wachtwoord van minstens 12 tekens.');
+    if (password !== repeat) return setLocalError('De wachtwoorden komen niet overeen.');
+    m.mutate();
+  };
+  return (
+    <form className="card" onSubmit={submit} aria-labelledby="recover-h">
+      <div>
+        <h1 id="recover-h" style={{ fontSize: 26 }}>Wachtwoord vergeten</h1>
+        <p className="muted small" style={{ margin: '6px 0 0' }}>
+          Alleen voor de enige beheerder. Open in TrueNAS <b>Apps › my_house › Shell</b> en voer{' '}
+          <code>python -m shc_allinone.herstelcode</code> uit. De code is eenmalig en 15 minuten geldig.
+          Zijn er meer beheerders, laat dan een andere beheerder je wachtwoord opnieuw instellen.
+        </p>
+      </div>
+      <label className="field">
+        Herstelcode
+        <input autoFocus autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} required value={code} onChange={(e) => setCode(e.target.value)} />
+      </label>
+      <label className="field">
+        Nieuw wachtwoord
+        <input type="password" autoComplete="new-password" required minLength={12} value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <label className="field">
+        Herhaal nieuw wachtwoord
+        <input type="password" autoComplete="new-password" required value={repeat} onChange={(e) => setRepeat(e.target.value)} />
+      </label>
+      {(localError || m.error) && <p className="error-text" role="alert">{localError ?? (m.error as Error).message}</p>}
+      <button className="btn primary" type="submit" disabled={m.isPending}>{m.isPending ? 'Bezig…' : 'Wachtwoord instellen'}</button>
+      <button className="btn" type="button" onClick={() => onDone(null)}>Terug naar inloggen</button>
+    </form>
+  );
+}
+
 export function AuthPage({ mode }: { mode: 'setup' | 'login' }) {
+  const [recovering, setRecovering] = useState(false);
+  const [recovered, setRecovered] = useState<string | null>(null);
+  if (recovering) {
+    return (
+      <div className="auth">
+        <RecoverForm onDone={(message) => { setRecovered(message); setRecovering(false); }} />
+      </div>
+    );
+  }
+  return <AuthForm mode={mode} recovered={recovered} onForgot={() => setRecovering(true)} />;
+}
+
+function AuthForm({ mode, recovered, onForgot }: { mode: 'setup' | 'login'; recovered: string | null; onForgot: () => void }) {
   const qc = useQueryClient();
   const { authNotice, setAuthNotice } = useConnection();
   const [username, setUsername] = useState('');
@@ -63,6 +122,7 @@ export function AuthPage({ mode }: { mode: 'setup' | 'login' }) {
           </p>
         </div>
         {notice && <div className="note info" role="status">{notice}</div>}
+        {recovered && <div className="note info" role="status">{recovered}</div>}
         <label className="field">
           Gebruikersnaam
           <input autoComplete="username" required value={username} onChange={(e) => setUsername(e.target.value)} />
@@ -81,6 +141,7 @@ export function AuthPage({ mode }: { mode: 'setup' | 'login' }) {
         <button className="btn primary" type="submit" disabled={m.isPending}>
           {m.isPending ? 'Bezig…' : mode === 'setup' ? 'Account aanmaken' : 'Inloggen'}
         </button>
+        {mode === 'login' && <button className="btn" type="button" onClick={onForgot}>Wachtwoord vergeten?</button>}
       </form>
     </div>
   );

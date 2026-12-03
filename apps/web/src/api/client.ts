@@ -187,7 +187,7 @@ export function readCookie(name: string): string | null {
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** 401 on these paths is a normal answer (wrong password), not "session ended". */
-const AUTH_FORM_PATHS = ['/auth/login', '/auth/setup'];
+const AUTH_FORM_PATHS = ['/auth/login', '/auth/setup', '/auth/recover'];
 
 function retryAfterOf(h: Headers | null | undefined): number | null {
   const v = h?.get('retry-after');
@@ -440,6 +440,9 @@ export const api = {
   authStatus: () => get<T.AuthStatus>('/auth/status'),
   setup: (username: string, password: string) => post<T.AuthResult>('/auth/setup', { username, password }),
   login: (username: string, password: string) => post<T.AuthResult>('/auth/login', { username, password }),
+  /** Forgotten password of the only admin, with the one-time code from the app's shell. 401 recovery_invalid;
+   * 409 recovery_not_sole_admin; 422 too short; 429 too many tries. All sessions and phones of the admin end. */
+  recoverPassword: (code: string, new_password: string) => post<T.AccessRevoked>('/auth/recover', { code, new_password }),
   logout: () => post<void>('/auth/logout'),
   me: () => get<T.Me>('/auth/me'),
   /** Own password. 403 wrong_password; 422 too short / same as old. Other sessions end; phones too unless keep_phones. */

@@ -60,7 +60,7 @@ Open in TrueNAS **Apps** en kies de betreffende standaard Custom App. Gebruik he
 | Wat je ziet | Oorzaak | Oplossing |
 |---|---|---|
 | *Te veel mislukte pogingen* | 5 keer een fout wachtwoord voor deze naam, of te veel pogingen vanaf dit adres | Wacht (1 minuut, oplopend tot 15). Een andere beheerder kan je ontgrendelen bij **Account › Gebruikers** |
-| Wachtwoord vergeten | De inloggegevens ontbreken | Een andere ingelogde beheerder kan je wachtwoord opnieuw instellen onder **Account › Gebruikers**. Zonder toegankelijk beheerdersaccount is er geen zelfherstel via de webapp. [Wachtwoord vergeten](onderhoud.md#wachtwoord-vergeten) |
+| Wachtwoord vergeten | De inloggegevens ontbreken | Een andere ingelogde beheerder kan je wachtwoord opnieuw instellen onder **Account › Gebruikers**. Ben je de enige beheerder, maak dan in TrueNAS bij **Apps › my_house › Shell** een eenmalige herstelcode met `python -m shc_allinone.herstelcode` en kies op het inlogscherm **Wachtwoord vergeten?**. [Wachtwoord vergeten](onderhoud.md#wachtwoord-vergeten) |
 | Telefoon: *Dit kan alleen in de web-app* | Gebruikers, telefoons, back-ups, herstellen, adressen en push-adres zijn alleen voor de web-app met wachtwoord | Doe het in de web-app |
 | Android: QR-code ongeldig | Code verlopen (10 min) of al gebruikt | Maak een nieuwe code bij **Account › Telefoons** |
 | Android: *Dit is niet jouw server* | Op dit adres antwoordt een ander apparaat, of de server is ouder dan de app | Controleer het wifi-netwerk. Werk eerst de server bij en daarna de app; via de tunnel blijft de app werken |

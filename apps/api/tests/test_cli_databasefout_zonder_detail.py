@@ -37,6 +37,7 @@ COMMANDO = {
     "restore-drill": ("_restore_drill", ["proef.shc"]),
     "rekey": ("_rekey", ["--old-key-file", "proef.key"]),
     "reset-password": ("_reset_password", ["iemand"]),
+    "herstelcode": ("_recovery_code", []),
     "maintenance": ("_maintenance", ["status"]),
     "decrypt-dump": ("_decrypt_dump", ["proef.shcdump", "--out", "proef.dump"]),
 }

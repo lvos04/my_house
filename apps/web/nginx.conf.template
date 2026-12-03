@@ -179,8 +179,8 @@ server {
         proxy_send_timeout 3600s;
     }
 
-    # Logging in, first-time setup and redeeming a pairing code: rate limited before the API.
-    location ~ ^/api/v1/(auth/(login|setup)|pairing/redeem)$ {
+    # Logging in, first-time setup, the recovery code and redeeming a pairing code: rate limited before the API.
+    location ~ ^/api/v1/(auth/(login|setup|recover)|pairing/redeem)$ {
         limit_req zone=shc_auth burst=5 nodelay;
         proxy_pass $api_upstream;
     }

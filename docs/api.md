@@ -118,8 +118,10 @@ Validatiefouten op de bestaande routes
   bij elke volgende fout dubbel zo lang, tot maximaal 15 minuten. Per IP-adres maximaal 20 mislukte
   pogingen per 5 minuten. Beide geven 429 `rate_limited` met `Retry-After`. Een beheerder kan een
   blokkade opheffen (`PATCH /users/{id}` met `unlock`).
+- **Herstelcode:** de code vervalt na 5 foute pogingen (van elk adres). Per IP-adres maximaal 5 mislukte pogingen
+  per 5 minuten, daarna 429 `rate_limited`.
 - **Koppelcode inwisselen:** maximaal 10 mislukte pogingen per IP-adres per 5 minuten.
-- **nginx** (voor de API): `auth/login`, `auth/setup` en `pairing/redeem` samen maximaal 10 verzoeken per
+- **nginx** (voor de API): `auth/login`, `auth/setup`, `auth/recover` en `pairing/redeem` samen maximaal 10 verzoeken per
   minuut per IP-adres (piek 5), daarna 429.
 - Het IP-adres is het echte adres van de bezoeker: de API gelooft `X-Forwarded-For` alleen van nginx,
   en nginx gelooft het adres van Cloudflare alleen van de tunnelcontainer.
@@ -134,6 +136,7 @@ Validatiefouten op de bestaande routes
 | POST | `/auth/logout` | `auth` | – | 204 |
 | GET | `/auth/me` | `auth` | – | `User` + `{via: "cookie"\|"token", client_role, is_admin, can_control, password_changed_at}` |
 | POST | `/auth/password` | `auth` | `{old_password, new_password, keep_phones?: false}` | `{sessions_ended, phones_revoked}`. Je andere web-sessies worden uitgelogd en, tenzij `keep_phones`, je telefoons ingetrokken. De sessie of telefoon die de wijziging doet, blijft ingelogd. 403 `wrong_password` |
+| POST | `/auth/recover` | `public` | `{code, new_password}` | Wachtwoord vergeten, alleen voor de enige beheerder, met de eenmalige code van `shc-api herstelcode` (Custom App: `python -m shc_allinone.herstelcode` in de Shell). `{sessions_ended, phones_revoked}`; alle sessies en telefoons van de beheerder vervallen. 401 `recovery_invalid` (onbekend, verlopen of gebruikt), 409 `recovery_not_sole_admin`, 422 `validation_error`, 429 `rate_limited` |
 
 `User = {id, username, role: "admin"|"viewer"}`. Gebruikersnaam: 2–64 tekens `A-Z a-z 0-9 _ . - @`.
 

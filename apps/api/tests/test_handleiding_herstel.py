@@ -6,6 +6,9 @@ def test_wachtwoord_en_zigbee_zonder_terminal():
     wachtwoord = doc.split("## Wachtwoord vergeten\n")[1].split("\n## ")[0]
     assert "reset-password" not in wachtwoord
     assert "geen zelfherstel" in wachtwoord
+    for stap in ("Apps", "Shell", "python -m shc_allinone.herstelcode", "Wachtwoord vergeten?", "15 minuten",
+                 "precies één beheerder", "niet in het containerlog"):
+        assert stap in wachtwoord
     assert "shc-api reset-password" not in doc.split("## Herstellen")[0]
     wizard = doc.split("## Herstellen\n")[1].split("### Database-dump terugzetten")[0]
     assert "Zigbee-bestanden" in wizard and "ontbreekt een beproefd webherstel" in wizard

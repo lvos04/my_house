@@ -1,5 +1,5 @@
 """Command line: `shc-api serve|worker|migrate|backup|restore|verify-backup|restore-drill|rekey|
-reset-password|maintenance`."""
+reset-password|herstelcode|maintenance`."""
 
 from __future__ import annotations
 
@@ -1102,6 +1102,40 @@ async def _reset_password(args) -> int:
     return 0
 
 
+async def recovery_code(url: str | None = None) -> str | None:
+    """One-time code for the only admin (POST /auth/recover); None without exactly one active admin."""
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    from .config import get_settings
+    from .routers.auth import issue_recovery_code
+
+    engine = create_async_engine(url or get_settings().database_url, poolclass=NullPool, hide_parameters=True)
+    try:
+        async with AsyncSession(engine) as db:
+            try:
+                code = await issue_recovery_code(db)
+            except LookupError:
+                return None
+            await db.commit()
+    finally:
+        await engine.dispose()
+    return code
+
+
+async def _recovery_code(args) -> int:
+    code = await recovery_code()
+    if code is None:
+        print("Geen herstelcode: dit kan alleen als er precies één actieve beheerder is. Een andere beheerder "
+              "kan je wachtwoord opnieuw instellen bij Account › Gebruikers.", file=sys.stderr)
+        return 2
+    # Only on this terminal: never through logging, the audit log or a notification.
+    print(f"Herstelcode: {code}")
+    print("Eenmalig en 15 minuten geldig. Kies op het inlogscherm 'Wachtwoord vergeten?' en vul de code in.")
+    print("Daarna zijn alle sessies en gekoppelde telefoons van de beheerder afgemeld.")
+    return 0
+
+
 async def _maintenance(args) -> int:
     if args.state == "status":
         running, maint = await worker_running()
@@ -1171,6 +1205,7 @@ def build_parser() -> argparse.ArgumentParser:
     rp = sub.add_parser("reset-password")
     rp.add_argument("username")
     rp.add_argument("--password-stdin", action="store_true")
+    sub.add_parser("herstelcode", help="eenmalige herstelcode voor de enige beheerder (wachtwoord vergeten)")
     m = sub.add_parser("maintenance")
     m.add_argument("state", choices=["on", "off", "status"])
     return ap
@@ -1264,6 +1299,7 @@ def main(argv: list[str] | None = None) -> None:
         "restore-drill": _restore_drill,
         "rekey": _rekey,
         "reset-password": _reset_password,
+        "herstelcode": _recovery_code,
         "maintenance": _maintenance,
         "decrypt-dump": _decrypt_dump,
         "restore-dump": _restore_dump,
