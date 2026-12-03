@@ -123,6 +123,9 @@ LOCAL_TABLES = {
     "idempotency_keys": "De tijdelijke antwoordcache hoort bij de lokale executor en zijn verzoeken.",
 }
 SKIP_TABLES = LOCAL_TABLES.keys()
+# Settings rows that stay on this installation: the source pause (and its triggers) and the hash of a one-time
+# recovery code, which a restored backup must never make valid again.
+LOCAL_SETTING_KEYS = {"migration_source_pause", "admin_recovery"}
 
 
 class BackupError(Exception):
@@ -1121,8 +1124,8 @@ async def write_backup(
                             obj = dict(zip(keys, r, strict=True))
                             if table_name == "backups" and obj["status"] == "running" and obj["id"] not in interrupted:
                                 continue  # Laat werkelijk lopende taken weg, inclusief deze export.
-                            if table_name == "settings" and obj["key"] == "migration_source_pause":
-                                continue  # Een lokale bronpauze wordt nooit op het doel geïnstalleerd.
+                            if table_name == "settings" and obj["key"] in LOCAL_SETTING_KEYS:
+                                continue  # Bronpauze en herstelcode worden nooit op het doel geïnstalleerd.
                             if redact:
                                 if table_name == "settings" and obj.get("key") in SECRET_SETTING_KEYS:
                                     continue
@@ -1766,8 +1769,8 @@ def _restore_sync(
             obj = _load_json(line)
             if typed and (not isinstance(obj, dict) or obj.keys() != source_types.keys()):
                 raise BackupError(f"Een rij van {tname} bevat niet precies de vastgelegde kolommen.")
-            if tname == "settings" and obj.get("key") == "migration_source_pause":
-                continue  # Een bronpauze en de bijbehorende triggers zijn lokaal.
+            if tname == "settings" and obj.get("key") in LOCAL_SETTING_KEYS:
+                continue  # Een bronpauze (met triggers) en een herstelcode zijn lokaal.
             row = {}
             for k, v in obj.items():
                 c = cols.get(k)

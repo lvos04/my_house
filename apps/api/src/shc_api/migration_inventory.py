@@ -40,6 +40,7 @@ LOCAL_SETTINGS = {
     "restore_snapshot": "De actuele herstelproef vervangt de lokale apparaatvergelijking.",
     "migration_pending": "Dit is de lokale taak inclusief de inventaris die hier wordt vergeleken.",
     "migration_source_pause": "De schrijfgrens hoort uitsluitend op de bron.",
+    "admin_recovery": "Een eenmalige herstelcode geldt alleen op de installatie die haar uitgaf.",
 }
 # Velden van installatielokale herstelbewijzen. De afgeleide inventaris en momentopname bestaan
 # uit gegevens die zelf al als brontabellen worden vergeleken. Nieuwe nevengeschikte velden tellen mee.
@@ -54,6 +55,7 @@ LOCAL_PROOF_FIELDS = {
                           "rollback_sha256", "comparison_id"},
     "migration_source_pause": {"id", "source_id", "started", "stopped_at", "expires", "maintenance_before",
                                "storage", "last_reading", "reading_count", "publishing", "file_id", "interim_file_id"},
+    "admin_recovery": {"hash", "user_id", "expires", "failed"},
 }
 RUNTIME_SETTINGS = {
     "worker_heartbeat": {("v",): "Het draaiende proces ververst zijn levensteken."},

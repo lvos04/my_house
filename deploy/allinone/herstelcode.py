@@ -1,6 +1,6 @@
 """Wachtwoord vergeten: eenmalige herstelcode voor de enige beheerder, vanuit de Shell van de Custom App.
 
-Gebruik in TrueNAS (Apps › my_house › Shell): ``python -m shc_allinone.herstelcode``. De code verschijnt alleen
+Gebruik in TrueNAS (Apps › my_house › Shell): ``python -IB -m shc_allinone.herstelcode``. De code verschijnt alleen
 in die terminal, niet in het containerlog.
 """
 

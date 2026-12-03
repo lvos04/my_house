@@ -648,3 +648,22 @@ async def test_web_migration_preserves_source_and_requires_current_comparison(tm
                 assert [h["id"] for h in (await Session(c, r.json()["csrf_token"]).get("/homes")).json()] == [str(hid)]
         finally:
             await dispose()
+
+
+async def test_herstelcode_gaat_niet_mee_in_back_up_en_herstel(tmp_path):
+    """A restored backup must never make a (used) one-time recovery code valid again."""
+    async with temp_db() as url:
+        engine = create_async_engine(url, poolclass=NullPool)
+        async with engine.begin() as c:
+            await c.execute(text("INSERT INTO settings (key, value) VALUES ('admin_recovery', CAST(:v AS jsonb))"),
+                            {"v": json.dumps({"v": {"hash": "0" * 64, "user_id": str(uuid.uuid4()),
+                                                    "expires": "2999-01-01T00:00:00+00:00", "failed": 0}})})
+        settings = await _scalar(url, "SELECT count(*) FROM settings")
+        rec = await bk.run_backup(PW, True, url=url, backup_dir=tmp_path)
+        async with engine.begin() as c:
+            await c.execute(text("DELETE FROM settings WHERE key = 'admin_recovery'"))  # the code was used
+        await engine.dispose()
+        manifest = bk.verify_file(tmp_path / rec["filename"], PW).manifest
+        assert manifest["tables"]["settings"]["rows"] == settings - 1  # not exported
+        await bk.restore_file(tmp_path / rec["filename"], PW, url=url)
+        assert await _scalar(url, "SELECT count(*) FROM settings WHERE key = 'admin_recovery'") == 0

@@ -451,7 +451,8 @@ class Trial:
     def recovery_code(self, name):
         # Wachtwoord vergeten (S-P3-730 punt 2): de code staat alleen op de terminal, werkt één keer.
         for user in ("0", "568"):  # Shell als root of als 568: de code komt van gebruiker 568
-            out = self.exec(name, *PYTHON, "-m", "shc_allinone.herstelcode", user=user).stdout.decode()
+            # Het gedocumenteerde Shell-commando, zoals het in de terminal wordt getypt.
+            out = self.exec(name, "python", "-IB", "-m", "shc_allinone.herstelcode", user=user).stdout.decode()
             code = re.search(r"Herstelcode: ([A-Z0-9-]{19})", out).group(1)
         request = """
 import http.client, json, secrets, sys

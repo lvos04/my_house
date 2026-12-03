@@ -40,7 +40,7 @@ function RecoverForm({ onDone }: { onDone: (message: string | null) => void }) {
         <h1 id="recover-h" style={{ fontSize: 26 }}>Wachtwoord vergeten</h1>
         <p className="muted small" style={{ margin: '6px 0 0' }}>
           Alleen voor de enige beheerder. Open in TrueNAS <b>Apps › my_house › Shell</b> en voer{' '}
-          <code>python -m shc_allinone.herstelcode</code> uit. De code is eenmalig en 15 minuten geldig.
+          <code>python -IB -m shc_allinone.herstelcode</code> uit. De code is eenmalig en 15 minuten geldig.
           Zijn er meer beheerders, laat dan een andere beheerder je wachtwoord opnieuw instellen.
         </p>
       </div>

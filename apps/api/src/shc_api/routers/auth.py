@@ -29,7 +29,7 @@ from ..security import (
     token_hash,
     verify_password_async,
 )
-from ..store import audit
+from ..store import audit, set_setting
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -45,8 +45,11 @@ _attempts = AttemptLimiter(
 # app container's shell, so it appears only in that terminal. The settings row keeps the SHA-256 of the code.
 RECOVERY_KEY = "admin_recovery"
 RECOVERY_TTL = timedelta(minutes=15)
-RECOVERY_MAX_ATTEMPTS = 5  # wrong codes before the code is void, from any address
-_recovery_attempts = AttemptLimiter(RECOVERY_MAX_ATTEMPTS, get_settings().login_window_s, max_keys=10_000)
+# Wrong codes (from any address) before the code is void: high, so nobody can block recovery by guessing;
+# 50 tries against 80 bits is as safe as 5. Per address the in-memory limit (per API process) stays at 5.
+RECOVERY_MAX_ATTEMPTS = 50
+RECOVERY_IP_ATTEMPTS = 5
+_recovery_attempts = AttemptLimiter(RECOVERY_IP_ATTEMPTS, get_settings().login_window_s, max_keys=10_000)
 
 
 def user_view(u: User) -> dict:
@@ -256,8 +259,9 @@ async def issue_recovery_code(db: DB) -> str:
         raise LookupError("not exactly one admin")
     code = new_recovery_code()
     expires = datetime.now(UTC) + RECOVERY_TTL
-    await db.merge(Setting(key=RECOVERY_KEY, value={"v": {
-        "hash": token_hash(code), "user_id": str(user.id), "expires": expires.isoformat(), "failed": 0}}))
+    # Upsert, not merge: an issue during a redeem must not fail on a row the redeem just deleted.
+    await set_setting(db, RECOVERY_KEY, {
+        "hash": token_hash(code), "user_id": str(user.id), "expires": expires.isoformat(), "failed": 0})
     await audit(db, "shell", "recovery_code_issued", user.username, expires=expires.isoformat())
     return code
 
@@ -274,7 +278,8 @@ def _bad_code() -> HTTPException:
 @router.post("/recover")
 async def recover(body: Recovery, request: Request, db: DB) -> dict:
     """Set a new password for the only admin with the one-time code from `shc-api herstelcode`. The code
-    works once, for 15 minutes and for 5 wrong tries; all sessions and phones of the admin are revoked."""
+    works once, for 15 minutes and for 50 wrong tries (5 per address); all sessions and phones of the admin
+    are revoked."""
     ip = client_ip(request)
     if _recovery_attempts.blocked(ip):
         raise too_many(_recovery_attempts.retry_after(ip))

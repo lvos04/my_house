@@ -8,7 +8,7 @@ Kies voor de eerste installatie een lege dataset voor `/appdata`. De voorgesteld
 
 ## Beheerderstoegang
 
-Maak direct na de eerste aanmelding een tweede beheerder aan bij **Account › Gebruikers › Gebruiker toevoegen**. Kies de rol **Beheerder** en test deze aanmelding in een apart browservenster. Maak vervolgens een volledige versleutelde back-up. Bewaar de wachtwoordzin en de aanmeldgegevens afzonderlijk. Heb je toch maar één beheerder en vergeet je dat wachtwoord, dan maak je in **Apps › my_house › Shell** met `python -m shc_allinone.herstelcode` een eenmalige herstelcode voor **Wachtwoord vergeten?** op het inlogscherm. [Toegang herstellen bij een vergeten wachtwoord](onderhoud.md#wachtwoord-vergeten)
+Maak direct na de eerste aanmelding een tweede beheerder aan bij **Account › Gebruikers › Gebruiker toevoegen**. Kies de rol **Beheerder** en test deze aanmelding in een apart browservenster. Maak vervolgens een volledige versleutelde back-up. Bewaar de wachtwoordzin en de aanmeldgegevens afzonderlijk. Heb je toch maar één beheerder en vergeet je dat wachtwoord, dan maak je in **Apps › my_house › Shell** met `python -IB -m shc_allinone.herstelcode` een eenmalige herstelcode voor **Wachtwoord vergeten?** op het inlogscherm. [Toegang herstellen bij een vergeten wachtwoord](onderhoud.md#wachtwoord-vergeten)
 
 ## Updaten en terugdraaien
 

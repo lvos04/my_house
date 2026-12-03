@@ -26,7 +26,7 @@ function start(recover: () => { status?: number; body?: unknown }) {
 async function invullen(gebruiker: ReturnType<typeof userEvent.setup>, herhaal = NIEUW) {
   await gebruiker.click(await screen.findByRole('button', { name: 'Wachtwoord vergeten?' }));
   expect(screen.getByRole('heading', { name: 'Wachtwoord vergeten' })).toBeTruthy();
-  expect(screen.getByText('python -m shc_allinone.herstelcode')).toBeTruthy();
+  expect(screen.getByText('python -IB -m shc_allinone.herstelcode')).toBeTruthy();
   await gebruiker.type(screen.getByLabelText('Herstelcode'), 'ABCD-EFGH-JKLM-NPQR');
   await gebruiker.type(screen.getByLabelText('Nieuw wachtwoord'), NIEUW);
   await gebruiker.type(screen.getByLabelText('Herhaal nieuw wachtwoord'), herhaal);

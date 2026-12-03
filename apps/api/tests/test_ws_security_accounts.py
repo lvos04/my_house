@@ -326,7 +326,7 @@ async def enige_beheerder(admin, monkeypatch):
     """A fresh admin that is the only admin for this test; the other admins are viewers until the end."""
     from shc_api.routers import auth
 
-    monkeypatch.setattr(auth, "_recovery_attempts", auth.AttemptLimiter(auth.RECOVERY_MAX_ATTEMPTS, 900))
+    monkeypatch.setattr(auth, "_recovery_attempts", auth.AttemptLimiter(auth.RECOVERY_IP_ATTEMPTS, 900))
     name = f"enig{uuid.uuid4().hex[:6]}"
     u = await _user(admin, name, role="admin")
     async with sessionmaker()() as db:
@@ -413,15 +413,41 @@ async def test_geen_herstelcode_bij_twee_beheerders(enige_beheerder, app, capsys
         await _login(c, enige_beheerder["username"])
 
 
-async def test_herstelcode_vervalt_na_vijf_foute_pogingen(enige_beheerder, app):
+async def test_herstelcode_pogingsgrens_per_adres_en_per_code(enige_beheerder, app):
     from shc_api import cli
+    from shc_api.routers import auth
 
     code = await cli.recovery_code()
     for _ in range(5):
         assert (await _recover(app, "AAAA-BBBB-CCCC-DDDD")).status_code == 401
     assert (await _recover(app, code)).status_code == 429  # this address waits
-    assert (await _recover(app, code, ip=lan(7))).status_code == 401  # the code itself is void
+    # Five wrong guesses do not block recovery: the code still works from another address.
+    assert (await _recover(app, code, ip=lan(7))).status_code == 200
+    # Only after 50 wrong codes (from any addresses) is a code void.
+    code = await cli.recovery_code()
+    for n in range(auth.RECOVERY_MAX_ATTEMPTS):
+        assert (await _recover(app, "AAAA-BBBB-CCCC-DDDD", ip=lan(100 + n // 5))).status_code == 401
+    assert (await _recover(app, code, ip=lan(8))).status_code == 401
     async with sessionmaker()() as db:
         failed = (await db.execute(select(AuditLog.detail).where(AuditLog.action == "recovery_failed")
-                                   .order_by(AuditLog.id.desc()).limit(5))).scalars().all()
-        assert [d["failures"] for d in failed] == [5, 4, 3, 2, 1] and code not in json.dumps(failed)
+                                   .order_by(AuditLog.id.desc()).limit(2))).scalars().all()
+        assert [d["failures"] for d in failed] == [50, 49] and code not in json.dumps(failed)
+        assert await db.get(Setting, "admin_recovery") is None
+
+
+async def test_herstelcode_uitgifte_tijdens_inwisseling(enige_beheerder):
+    """An issue whose session still holds the row that a redeem just deleted: upsert, no StaleDataError."""
+    from shc_api import cli
+    from shc_api.routers.auth import issue_recovery_code
+
+    await cli.recovery_code()
+    async with sessionmaker()() as db:
+        held = await db.get(Setting, "admin_recovery")  # kept in this session's identity map
+        assert held is not None
+        async with sessionmaker()() as other:
+            await other.execute(delete(Setting).where(Setting.key == "admin_recovery"))
+            await other.commit()
+        code = await issue_recovery_code(db)
+        await db.commit()
+    async with sessionmaker()() as db:
+        assert (await db.get(Setting, "admin_recovery")).value["v"]["failed"] == 0 and code

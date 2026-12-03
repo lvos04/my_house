@@ -821,10 +821,11 @@ proefinstanties. Gebruik alleen fictieve gegevens en per test gegenereerde sleut
 ### Wachtwoord vergeten
 
 Besluit gebruiker 2026-12-03: het herstelkanaal is de Shell van de app-container. Wie die Shell in TrueNAS kan
-openen, geldt als beheerder van de installatie. `python -m shc_allinone.herstelcode` (in de ontwikkelstack
+openen, geldt als beheerder van de installatie. `python -IB -m shc_allinone.herstelcode` (in de ontwikkelstack
 `shc-api herstelcode`) maakt een eenmalige code van 16 tekens die alleen in die terminal verschijnt. De database
-bewaart alleen de SHA-256 met vervaltijd. De code werkt één keer, 15 minuten, en vervalt na vijf foute pogingen.
-Per adres geldt daarnaast de bestaande pogingsgrens. Ze werkt alleen bij precies één beheerder (uitgeschakelde
+bewaart alleen de SHA-256 met vervaltijd. De code werkt één keer, 15 minuten, en vervalt na 50 foute pogingen
+(teller per code in de database). Per adres geldt daarnaast een grens van 5 pogingen per 5 minuten, per API-proces
+in het geheugen. De back-up en het terugzetten slaan de code over. Ze werkt alleen bij precies één beheerder (uitgeschakelde
 tellen mee). Na gebruik zijn alle sessies en telefoons van de beheerder ingetrokken. Het auditlog krijgt
 `recovery_code_issued`, `recovery_failed`, `recovery_refused` en `password_recovered`, zonder de code.
 

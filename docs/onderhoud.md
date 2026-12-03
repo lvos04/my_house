@@ -319,15 +319,18 @@ je hebt dan de Shell van de app nodig.
 Is er precies één beheerder en is diens wachtwoord vergeten, dan maak je een eenmalige herstelcode:
 
 1. Open in TrueNAS **Apps**, kies de app **my_house** en daarna **Shell** (bij de container van de app).
-2. Typ `python -m shc_allinone.herstelcode` en druk op Enter. De terminal toont **Herstelcode:** met een code
+2. Typ `python -IB -m shc_allinone.herstelcode` en druk op Enter. De terminal toont **Herstelcode:** met een code
    als `ABCD-EFGH-JKLM-NPQR`.
 3. Kies op het inlogscherm **Wachtwoord vergeten?**, vul de code en twee keer een nieuw wachtwoord van minstens
    12 tekens in en kies **Wachtwoord instellen**.
 4. Log in met het nieuwe wachtwoord.
 
 De code verschijnt alleen in die terminal, niet in het containerlog, de database (daar staat alleen een
-hash), het auditlog of een melding. Ze werkt één keer en 15 minuten lang. Na vijf foute codes vervalt ze en moet
-je een nieuwe maken; te veel pogingen vanaf één adres geven eerst een wachttijd. Een nieuwe code vervangt de vorige.
+hash), het auditlog of een melding. Ze werkt één keer en 15 minuten lang. Na 50 foute codes, vanaf welk adres
+ook, vervalt ze en moet je een nieuwe maken. Die teller staat per code in de database. Vanaf één adres krijg je na
+5 foute pogingen eerst een wachttijd van 5 minuten; die grens houdt elk API-proces in zijn geheugen bij. Een nieuwe
+code vervangt de vorige. De opties `-IB` zorgen dat Python, dat even als root kan draaien, geen code uit de huidige
+map laadt.
 Na het instellen zijn alle sessies van de beheerder afgemeld en alle gekoppelde telefoons ingetrokken: koppel ze
 opnieuw via **Account › Telefoons**. Het auditlog vermeldt het maken en het gebruik van de code, zonder de code.
 
