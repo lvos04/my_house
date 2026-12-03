@@ -457,10 +457,12 @@ class Trial:
 import http.client, json, secrets, sys
 code = sys.stdin.read()
 for expected in (200, 401):
-    conn = http.client.HTTPConnection("localhost", 8080, timeout=5)
+    # Rechtstreeks naar de API: de rooktest heeft de inloglimiet van nginx voor deze paden net opgebruikt.
+    conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
     body = json.dumps({"code": code, "new_password": secrets.token_urlsafe(18)})
     conn.request("POST", "/api/v1/auth/recover", body, {"Content-Type": "application/json"})
-    assert conn.getresponse().status == expected, expected
+    status = conn.getresponse().status
+    assert status == expected, (status, expected)
     conn.close()
 """
         self.exec(name, *PYTHON, "-c", request, content=code.encode())
