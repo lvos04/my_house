@@ -10,7 +10,7 @@ description = "Local device adapters (Hue, HomeWizard, Gree, Zigbee2MQTT) for Sm
 requires-python = ">=3.12"
 # Floors are the first releases without known vulnerabilities (pip-audit gate in CI, item 41).
 dependencies = [
-  "httpx>=0.28.1,<0.29",
+  "httpx>=0.28.1,<0.30",
   "h11>=0.16",
   "cryptography>=50.0.2,<51",
   "aiomqtt>=2.5.1,<3",
