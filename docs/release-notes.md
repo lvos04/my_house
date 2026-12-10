@@ -10,6 +10,12 @@ Smart Home Control: één lokale app voor Hue, Gree-airco, HomeWizard en Zigbee,
 - **GitHub-release vanaf 0.3.0.** Gebruik de releasebijlage `digests.json` voor de vaste tag en digest van de alles-in-één-image. De bijbehorende pakketlijst staat in `sbom.spdx.json`. [Custom App-formulier](../deploy/truenas/CUSTOM_APP.md)
 - **Android bij een release met APK.** Download de bijgevoegde APK en installeer die (toestaan: *installeren uit onbekende bron*). Koppel via **Account › Telefoons** in de web-app. Had je de testversie 0.1.0 met de tijdelijke sleutel? Verwijder die eerst en koppel opnieuw.
 
+## Wat is er nieuw in 0.3.4
+
+- **Wachtwoord vergeten** voor de enige beheerder: `python -IB -m shc_allinone.herstelcode` in de Shell van de app toont een eenmalige herstelcode; daarmee stel je op het inlogscherm via **Wachtwoord vergeten?** een nieuw wachtwoord in. Alle sessies en telefoons van de beheerder worden afgemeld. [Wachtwoord vergeten](onderhoud.md#wachtwoord-vergeten)
+- **Oude sensorwaarden** tonen hun meettijd op Klimaat en Overzicht; de thermostaat toont een oude kamertemperatuur als ‘Laatst bekend’.
+- Platformcontract 1.4. Het startargument `shc_allinone.start` blijft gelijk; geen databasemigratie.
+
 ## Wat is er nieuw in 0.3.3
 
 - **Eerst doen bij bijwerken vanaf 0.3.0, 0.3.1 of 0.3.2: wissel eenmalig het startargument.** Vervang in hetzelfde **Edit** waarin je de Tag op 0.3.3 zet het laatste argument `shc_allinone.start_…` door `shc_allinone.start`, en sla op met **Update**. Laat je het oude argument staan, dan stopt de container direct met `No module named shc_allinone.start_…` en start TrueNAS hem steeds opnieuw (herstartlus). Vanaf 0.3.3 blijft dit argument bij elke update gelijk. [Updaten en terugdraaien](../deploy/truenas/CUSTOM_APP.md#updaten-en-terugdraaien)

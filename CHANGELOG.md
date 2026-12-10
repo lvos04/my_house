@@ -2,10 +2,14 @@
 
 Wat er per versie verandert. De uitgebreide uitleg per release staat in `docs/release-notes.md`.
 
-## Sinds de uitgave van 0.3.0
+## [0.3.4] - 2026-12-10
+
+Eindrelease V2. Bevat ook de wijzigingen die na 0.3.0 alleen in de ontwikkellijn stonden.
 
 - Wachtwoord vergeten voor de enige beheerder: `python -IB -m shc_allinone.herstelcode` in de Shell van de app toont een eenmalige herstelcode (15 minuten; 50 foute pogingen, 5 per adres; niet in back-ups), alleen in die terminal. Op het inlogscherm stelt **Wachtwoord vergeten?** daarmee een nieuw wachtwoord in; alle sessies en telefoons van de beheerder worden afgemeld. Werkt alleen bij precies één beheerder. Geen databasemigratie. [Wachtwoord vergeten](docs/onderhoud.md#wachtwoord-vergeten)
 - Klimaat en Overzicht vermelden de meettijd bij oude sensorwaarden. De thermostaat toont een oude kamertemperatuur als ‘Laatst bekend’. Een nieuwe temperatuurmeting ververst alleen de temperatuur. De browserproef controleert deze overgang op 390, 768 en 1440 px. [Testlog en schermafdrukken](docs/testlog.md)
+- Platformcontract 1.4 van ai-server-manager@59e30bf bytegelijk overgenomen; de conformiteitslijst van contract 1.3 blijft gepind (G-35).
+- Bewijs: de blokkade van EX15 begint met de labels NIET GEVALIDEERD (account) en NIET GEVALIDEERD (echte NAS) (G-36).
 
 ## 0.3.3
 
