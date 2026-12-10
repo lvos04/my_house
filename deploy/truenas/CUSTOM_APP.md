@@ -2,7 +2,7 @@
 
 Open in TrueNAS **Apps › Discover Apps › Custom App**. Eén image bevat de webinterface, API, worker, database en broker. Voor de eerste installatie heb je een lege, eigen dataset, een vrije hostpoort en de vaste tag en digest van de gepubliceerde alles-in-één-image nodig.
 
-De alles-in-één-image voor release `v0.3.3` staat op het openbare GHCR. Download `digests.json` bij de release. Controleer dat `app_id` gelijk is aan `smart-home` en dat `image`, `tag` en `digest` overeenkomen met het manifest. [Release v0.3.3](https://github.com/lvos04/my_house/releases/tag/v0.3.3) · [Manifest van my_house](../manifest/my_house.manifest.yaml)
+De alles-in-één-image voor release `v0.3.4` staat op het openbare GHCR. Download `digests.json` bij de release. Controleer dat `app_id` gelijk is aan `smart-home` en dat `image`, `tag` en `digest` overeenkomen met het manifest. [Release v0.3.4](https://github.com/lvos04/my_house/releases/tag/v0.3.4) · [Manifest van my_house](../manifest/my_house.manifest.yaml)
 
 > **Bijwerken vanaf 0.3.0, 0.3.1 of 0.3.2: wissel eenmalig het startargument.** Vervang bij de update naar 0.3.3 in hetzelfde **Edit** het laatste argument `shc_allinone.start_…` door `shc_allinone.start`. Doe je dat niet, dan stopt de container direct met `No module named shc_allinone.start_…` en start TrueNAS hem steeds opnieuw (herstartlus). [Updaten en terugdraaien](#updaten-en-terugdraaien)
 
@@ -12,7 +12,7 @@ De alles-in-één-image voor release `v0.3.3` staat op het openbare GHCR. Downlo
 |---|---|
 | Application Name | `smart-home`. |
 | Image › Repository | `ghcr.io/lvos04/my_house`. |
-| Image › Tag | Vul `0.3.3@sha256:a9c8a893dff329e6d38fa6b52ce4a6ba2b9c826fee01ff99f26fb6ca3d60f7e6` in. Accepteert het formulier alleen een losse tag, vul dan `0.3.3` in. Controleer de opgehaalde digest vóór ingebruikname volgens **Opslaan en controleren**. |
+| Image › Tag | Vul `0.3.4@sha256:29a252be5107e89caf2ab1874e3f1060eff25db8f6ba1408d1e84eda72c5211b` in. Accepteert het formulier alleen een losse tag, vul dan `0.3.4` in. Controleer de opgehaalde digest vóór ingebruikname volgens **Opslaan en controleren**. |
 | Image › Pull Policy | Kies *Pull the image if it is not already present on host*. |
 | Timezone | Kies de tijdzone van je woning. |
 | Entrypoint en Command | Gebruik als Entrypoint `/opt/venv/bin/python`. Voeg als drie afzonderlijke argumenten `-IBu`, `-m` en `shc_allinone.start` toe. Dit startpad is vanaf 0.3.3 in elke versie gelijk, dus bij een update blijft het staan. Een image tot en met 0.3.2 kent het niet en start er niet mee. De app weigert een oudere build op opslag waarop al nieuwere software draaide; terugdraaien gaat via de terugvalprocedure hieronder. |

@@ -4,7 +4,7 @@ Smart Home Control: één lokale app voor Hue, Gree-airco, HomeWizard en Zigbee,
 
 ## Installeren en bijwerken
 
-- **Server op TrueNAS SCALE.** Installeer `ghcr.io/lvos04/my_house:0.3.3@sha256:a9c8a893dff329e6d38fa6b52ce4a6ba2b9c826fee01ff99f26fb6ca3d60f7e6` via het standaard Custom App-formulier. [Installeren](installatie-truenas.md)
+- **Server op TrueNAS SCALE.** Installeer `ghcr.io/lvos04/my_house:0.3.4@sha256:29a252be5107e89caf2ab1874e3f1060eff25db8f6ba1408d1e84eda72c5211b` via het standaard Custom App-formulier. [Installeren](installatie-truenas.md)
 - **Bijwerken:** maak eerst een back-up. Bij het starten maakt de API zelf een database-dump in `backups/pre-migrate-….sql.gz` voordat hij de database bijwerkt. Bereid bij terugdraaien eerst de afzonderlijke kopie voor. [Offline terugvalkopie voorbereiden](onderhoud.md#offline-terugvalkopie-voorbereiden)
 - **Eerst de server, dan de app.** De nieuwe Android-app herkent een oudere server niet op het thuisadres (de tunnel blijft werken).
 - **GitHub-release vanaf 0.3.0.** Gebruik de releasebijlage `digests.json` voor de vaste tag en digest van de alles-in-één-image. De bijbehorende pakketlijst staat in `sbom.spdx.json`. [Custom App-formulier](../deploy/truenas/CUSTOM_APP.md)

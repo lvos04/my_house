@@ -23,7 +23,7 @@ De web-app en de Android-app volgen de ontwerptaal **Peil** 1.1.1 van het TrueNA
 
 ## Snel starten
 
-- **TrueNAS SCALE.** Installeer de standaard Custom App met de vaste image `ghcr.io/lvos04/my_house:0.3.3@sha256:a9c8a893dff329e6d38fa6b52ce4a6ba2b9c826fee01ff99f26fb6ca3d60f7e6`. Bewaar vóór een update een snapshot van de hele dataset voor terugkeer naar de bijpassende versie. [Formuliervelden](deploy/truenas/CUSTOM_APP.md) · [Installatie en terugdraaien](docs/installatie-truenas.md)
+- **TrueNAS SCALE.** Installeer de standaard Custom App met de vaste image `ghcr.io/lvos04/my_house:0.3.4@sha256:29a252be5107e89caf2ab1874e3f1060eff25db8f6ba1408d1e84eda72c5211b`. Bewaar vóór een update een snapshot van de hele dataset voor terugkeer naar de bijpassende versie. [Formuliervelden](deploy/truenas/CUSTOM_APP.md) · [Installatie en terugdraaien](docs/installatie-truenas.md)
 - **Herstel oefenen:** open als beheerder **Systeem › Herstellen en verhuizen**. Daar controleer je een volledige export in een tijdelijke database en kun je na herstel de bewaarde oude hoofdsleutel inlezen. [Herstelproef](docs/onderhoud.md#herstel-oefenen-aanbevolen-elk-kwartaal) · [Sleutelbestand gebruiken](docs/onderhoud.md#hoofdsleutel-vervangen)
 - **Android-app:** [apps/android/README.md](apps/android/README.md). De ondertekende APK staat bij de release zodra de Android-sleutel is ingesteld. De Android-workflow levert de testversie als artefact `huis-debug-apk`. [Releases](https://git.medialeon.nl/leon/my_house/releases) · [Forgejo Actions](https://git.medialeon.nl/leon/my_house/actions?workflow=android.yml)
 

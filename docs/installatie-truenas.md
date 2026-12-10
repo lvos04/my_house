@@ -1,6 +1,6 @@
 # Installatie op TrueNAS SCALE
 
-Gebruik **Apps › Discover Apps › Custom App**. De vaste image voor de standaard Custom App is `ghcr.io/lvos04/my_house:0.3.3@sha256:a9c8a893dff329e6d38fa6b52ce4a6ba2b9c826fee01ff99f26fb6ca3d60f7e6`. De formulierhandleiding geeft de invulwaarden voor **Repository** en **Tag**. [Formulierhandleiding](../deploy/truenas/CUSTOM_APP.md)
+Gebruik **Apps › Discover Apps › Custom App**. De vaste image voor de standaard Custom App is `ghcr.io/lvos04/my_house:0.3.4@sha256:29a252be5107e89caf2ab1874e3f1060eff25db8f6ba1408d1e84eda72c5211b`. De formulierhandleiding geeft de invulwaarden voor **Repository** en **Tag**. [Formulierhandleiding](../deploy/truenas/CUSTOM_APP.md)
 
 ## Opslag en formulier
 
