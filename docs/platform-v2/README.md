@@ -19,7 +19,8 @@ Onbekende NAS-gegevens (D01–D18) worden nooit met voorbeeldwaarden ingevuld; z
 
 ## Contract 1.3 (2026-11-10)
 
-- `PLATFORM_CONTRACTEN.md` (`contracts 1.3`) en `CONTRACT_1.3_CONFORMITEIT.md` zijn **byte-gelijke kopieën** uit
+- `PLATFORM_CONTRACTEN.md` (sinds Gate P5 `contracts 1.4`), `CONTRACT_1.3_CONFORMITEIT.md` en
+  `CONTRACT_1.4_CONFORMITEIT.md` zijn **byte-gelijke kopieën** uit
   `lvos04/ai-server-manager` op de bron-commit in `CONTRACT_HERKOMST.json`. Nooit met de hand aanpassen, ook niet om een
   link te repareren; controleren en overnemen met `tools/contract_kopie.py` (`controleer`, `vergelijk --online`,
   `bijwerken`). Tests: `apps/api/tests/platform_v2/`.

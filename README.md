@@ -84,8 +84,8 @@ De proef schrijft de gemeten controles naar [het testlog](docs/testlog.md). CI b
 
 my_house is een bestaande app van het platform: hij houdt zijn eigen routes, database en UI en krijgt alleen de hiaten
 uit [docs/platform-v2/DELTA_MATRIX.md](docs/platform-v2/DELTA_MATRIX.md). Het platformcontract staat als byte-gelijke
-kopie in [docs/platform-v2/PLATFORM_CONTRACTEN.md](docs/platform-v2/PLATFORM_CONTRACTEN.md) (`contracts 1.3`, met
-`CONTRACT_1.3_CONFORMITEIT.md` en een drifttest: `python3 tools/contract_kopie.py controleer`); wat 1.3 van my_house
+kopie in [docs/platform-v2/PLATFORM_CONTRACTEN.md](docs/platform-v2/PLATFORM_CONTRACTEN.md) (`contracts 1.4`, met
+`CONTRACT_1.3_CONFORMITEIT.md`, `CONTRACT_1.4_CONFORMITEIT.md` en een drifttest: `python3 tools/contract_kopie.py controleer`); wat 1.3 van my_house
 vraagt en wanneer, staat in §8 van de conformiteitslijst, de stand per punt in `docs/platform-v2/EVIDENCE.json`.
 `HUB_URL` is in my_house alleen het adres achter "Terug naar de Hub": geen koppeling met de Hub, geen token (ADR-0012).
 

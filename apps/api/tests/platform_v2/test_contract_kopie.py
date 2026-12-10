@@ -1,4 +1,4 @@
-"""Drifttest van de contractkopie (contract 1.3, kop en §10; C1.3-ALG-01, C1.3-MH-01).
+"""Drifttest van de contractkopie (contract 1.4 met de conformiteitslijsten 1.3 en 1.4, kop en §10; C1.3-ALG-01, C1.3-MH-01).
 
 Drie lagen:
 
@@ -25,7 +25,7 @@ from pathlib import Path
 import contract_kopie as ck
 import pytest
 
-VERWACHTE_VERSIE = "1.3"
+VERWACHTE_VERSIE = "1.4"
 
 
 def _git(cwd: Path, *args: str) -> str:
@@ -43,7 +43,7 @@ def kopie(tmp_path: Path, repo: Path) -> Path:
     """Een losse kopie van docs/platform-v2 (alleen de contractbestanden) om fouten in te zetten."""
     doel = tmp_path / "kopie"
     (doel / ck.MAP).mkdir(parents=True)
-    for naam in ("PLATFORM_CONTRACTEN.md", f"CONTRACT_{VERWACHTE_VERSIE}_CONFORMITEIT.md", "CONTRACT_HERKOMST.json"):
+    for naam in [*ck.lees_herkomst(repo)["bestanden"], "CONTRACT_HERKOMST.json"]:
         shutil.copy2(repo / ck.MAP / naam, doel / ck.MAP / naam)
     return doel
 
@@ -53,7 +53,7 @@ def bron(tmp_path: Path, repo: Path) -> tuple[Path, str]:
     """Een tijdelijke git-repo met dezelfde bronbestanden als de kopie (de 'bron' op een commit)."""
     b = tmp_path / "bron"
     (b / ck.BRON_MAP).mkdir(parents=True)
-    for naam in ("PLATFORM_CONTRACTEN.md", f"CONTRACT_{VERWACHTE_VERSIE}_CONFORMITEIT.md"):
+    for naam in ck.lees_herkomst(repo)["bestanden"]:
         shutil.copy2(repo / ck.MAP / naam, b / ck.BRON_MAP / naam)
     _git(b, "init", "-q")
     _git(b, "add", ".")
@@ -66,14 +66,24 @@ def test_kopie_heeft_de_gepinde_sha256(repo: Path) -> None:
     assert ck.controleer(repo) == []
 
 
-def test_kopie_is_contract_1_3_met_conformiteitslijst(repo: Path) -> None:
+def test_kopie_is_contract_1_4_met_beide_conformiteitslijsten(repo: Path) -> None:
     herkomst = json.loads((repo / ck.HERKOMST).read_text(encoding="utf-8"))
     assert herkomst["versie"] == VERWACHTE_VERSIE
     assert herkomst["bron_repo"] == "leon/ai-server-manager"
     contract = (repo / ck.MAP / "PLATFORM_CONTRACTEN.md").read_bytes()
-    assert b"Versie: `contracts 1.3`" in contract
+    assert b"Versie: `contracts 1.4`" in contract and b"model_app" in contract
+    assert set(herkomst["bestanden"]) == {
+        "PLATFORM_CONTRACTEN.md",
+        "CONTRACT_1.3_CONFORMITEIT.md",
+        "CONTRACT_1.4_CONFORMITEIT.md",
+    }
     lijst = (repo / ck.MAP / "CONTRACT_1.3_CONFORMITEIT.md").read_text(encoding="utf-8")
     assert "## 8. my_house" in lijst and "C1.3-MH-07" in lijst
+    assert (
+        (repo / ck.MAP / "CONTRACT_1.4_CONFORMITEIT.md")
+        .read_text(encoding="utf-8")
+        .startswith("# Conformiteit met contract 1.4")
+    )
 
 
 def test_een_gewijzigde_byte_is_drift(kopie: Path) -> None:
@@ -101,7 +111,7 @@ def test_pin_en_versie_moeten_kloppen(kopie: Path) -> None:
     h["versie"] = "1.2"
     pin.write_text(json.dumps(h), encoding="utf-8")
     assert any("'bestanden' moet precies" in f for f in ck.controleer(kopie))
-    h["versie"] = "1.3"
+    h["versie"] = VERWACHTE_VERSIE
     h["bron_commit"] = "02b119c"
     pin.write_text(json.dumps(h), encoding="utf-8")
     assert any("volledige commit-hash" in f for f in ck.controleer(kopie))
@@ -129,9 +139,26 @@ def test_bijwerken_en_vergelijken_met_een_bron(tmp_path: Path, bron: tuple[Path,
     assert any("de bron is na" in w for w in waarschuwingen), waarschuwingen
 
     # Een nieuwere versie in de bron: waarschuwing met de opdracht om bij te werken.
-    contract.write_bytes(contract.read_bytes().replace(b"`contracts 1.3`", b"`contracts 1.4`", 1))
+    contract.write_bytes(contract.read_bytes().replace(b"`contracts 1.4`", b"`contracts 1.5`", 1))
     fouten, waarschuwingen = ck.vergelijk(doel, bron_map, online=False)
-    assert fouten == [] and any("contract 1.4" in w for w in waarschuwingen), waarschuwingen
+    assert fouten == [] and any("contract 1.5" in w for w in waarschuwingen), waarschuwingen
+
+
+def test_bijwerken_houdt_een_eerder_gepinde_lijst_gepind(kopie: Path, bron: tuple[Path, str]) -> None:
+    """De my_house-punten staan in de lijst van 1.3; overnemen van een nieuwere versie laat die lijst niet los."""
+    bron_map, commit = bron
+    assert ck.bijwerken(kopie, bron_map, commit, None) == []
+    assert "CONTRACT_1.3_CONFORMITEIT.md" in ck.lees_herkomst(kopie)["bestanden"]
+    assert ck.vergelijk(kopie, bron_map, online=False) == ([], [])
+    # zonder eerdere pin (nieuwe repo) alleen het contract en de lijst van de eigen versie
+    h = json.loads((kopie / ck.HERKOMST).read_text(encoding="utf-8"))
+    del h["bestanden"]["CONTRACT_1.3_CONFORMITEIT.md"]
+    (kopie / ck.HERKOMST).write_text(json.dumps(h), encoding="utf-8")
+    assert ck.bijwerken(kopie, bron_map, commit, None) == []
+    assert set(ck.lees_herkomst(kopie)["bestanden"]) == {
+        "PLATFORM_CONTRACTEN.md",
+        f"CONTRACT_{VERWACHTE_VERSIE}_CONFORMITEIT.md",
+    }
 
 
 def test_kopie_anders_dan_de_gepinde_commit_is_een_fout(tmp_path: Path, bron: tuple[Path, str]) -> None:
@@ -190,7 +217,7 @@ def test_online_contractcontrole_op_forgejo(tmp_path: Path, monkeypatch: pytest.
 
     docs = ck.REPO_ROOT / ck.MAP
     pin = str(ck.lees_herkomst(ck.REPO_ROOT)["bron_commit"])
-    pins = dict.fromkeys(["PLATFORM_CONTRACTEN.md", "CONTRACT_1.3_CONFORMITEIT.md"], pin)
+    pins = dict.fromkeys(ck.lees_herkomst(ck.REPO_ROOT)["bestanden"], pin)
     tak = "ccr-c133d7a0-kuz1cv"
     gelezen = set()
 

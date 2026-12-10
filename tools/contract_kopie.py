@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Byte-gelijke kopie van het platformcontract bewaken (contract 1.3, kop en §10; C1.3-ALG-01, C1.3-MH-01).
+"""Byte-gelijke kopie van het platformcontract bewaken (contract, kop en §10; C1.3-ALG-01, C1.3-MH-01).
 
-``docs/platform-v2/PLATFORM_CONTRACTEN.md`` en ``docs/platform-v2/CONTRACT_<versie>_CONFORMITEIT.md`` zijn
-**byte-gelijk** aan de bron in ``leon/ai-server-manager`` op een vaste bron-commit. ``CONTRACT_HERKOMST.json``
-(zelfde map) pint de versie, de bron-commit en de sha256 van beide bestanden. Een kopie wordt nooit lokaal aangepast,
+``docs/platform-v2/PLATFORM_CONTRACTEN.md`` en ``docs/platform-v2/CONTRACT_<versie>_CONFORMITEIT.md`` (plus eerder
+gepinde lijsten van een oudere versie, die ``bijwerken`` meeneemt) zijn **byte-gelijk** aan de bron in
+``leon/ai-server-manager`` op een vaste bron-commit. ``CONTRACT_HERKOMST.json`` (zelfde map) pint de versie, de
+bron-commit en de sha256 van elk bestand. Een kopie wordt nooit lokaal aangepast,
 ook niet om een link te repareren; een nieuwe kopie overnemen is een stap van de orkestratie (``bijwerken``).
 
 Opdrachten (alleen de standaardbibliotheek):
@@ -51,10 +52,18 @@ HERKOMST = MAP / "CONTRACT_HERKOMST.json"
 BRON_MAP = "docs/platform-v2"
 CONTRACT = "PLATFORM_CONTRACTEN.md"
 VERSIE_IN_CONTRACT = re.compile(rb"^Versie: `contracts (\d+\.\d+)`", re.M)
+LIJST = re.compile(r"CONTRACT_(\d+\.\d+)_CONFORMITEIT\.md")
 
 
 def conformiteit(versie: str) -> str:
     return f"CONTRACT_{versie}_CONFORMITEIT.md"
+
+
+def eerdere_lijsten(versie: str, bestanden: object) -> set[str]:
+    """Gepinde conformiteitslijsten van een oudere versie: die blijven gepind (my_house-punten staan in 1.3)."""
+    if not isinstance(bestanden, dict):
+        return set()
+    return {n for n in bestanden if (m := LIJST.fullmatch(n)) and semver(m[1]) < semver(versie)}
 
 
 def contractversie(data: bytes) -> str | None:
@@ -86,7 +95,7 @@ def controleer(root: Path = REPO_ROOT) -> list[str]:
         fouten.append(f"{HERKOMST}: bron_repo moet {CONTRACT_REPO} zijn")
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         fouten.append(f"{HERKOMST}: bron_commit moet een volledige commit-hash (40 hex) zijn")
-    verwacht = {CONTRACT, conformiteit(versie)}
+    verwacht = {CONTRACT, conformiteit(versie)} | eerdere_lijsten(versie, bestanden)
     if not isinstance(bestanden, dict) or set(bestanden) != verwacht:
         return [*fouten, f"{HERKOMST}: 'bestanden' moet precies {', '.join(sorted(verwacht))} bevatten"]
     for naam in sorted(verwacht):
@@ -107,8 +116,9 @@ def controleer(root: Path = REPO_ROOT) -> list[str]:
             )
         if naam == CONTRACT and contractversie(data) != versie:
             fouten.append(f"{naam}: versie in het contract ({contractversie(data)}) ≠ gepinde versie {versie}")
-        if naam != CONTRACT and f"contract {versie}".encode() not in data.split(b"\n", 1)[0]:
-            fouten.append(f"{naam}: de eerste regel noemt contract {versie} niet")
+        lijstversie = naam[len("CONTRACT_") : -len("_CONFORMITEIT.md")]
+        if naam != CONTRACT and f"contract {lijstversie}".encode() not in data.split(b"\n", 1)[0]:
+            fouten.append(f"{naam}: de eerste regel noemt contract {lijstversie} niet")
     return fouten
 
 
@@ -122,6 +132,8 @@ def vergelijk(root: Path, bron_map: Path | None, online: bool) -> tuple[list[str
     herkomst = lees_herkomst(root)
     versie, commit = str(herkomst["versie"]), str(herkomst["bron_commit"])
     ref = str(herkomst.get("bron_ref") or "")
+    gepinde = herkomst["bestanden"]
+    assert isinstance(gepinde, dict)  # controleer() keurde het goed
     bronnen: list[tuple[str, Path | None]] = []
     if bron_map is not None:
         bronnen.append(("lokaal", bron_map))
@@ -134,7 +146,7 @@ def vergelijk(root: Path, bron_map: Path | None, online: bool) -> tuple[list[str
                 return haal_online(pad, r or commit, bron_repo=CONTRACT_REPO)
             return haal_lokaal(waar, pad, r)
 
-        for naam in (CONTRACT, conformiteit(versie)):
+        for naam in sorted(gepinde):
             pad = f"{BRON_MAP}/{naam}"
             kopie = (root / MAP / naam).read_bytes()
             try:
@@ -187,12 +199,18 @@ def bijwerken(root: Path, bron_map: Path, commit: str, ref: str | None) -> list[
     if versie is None:
         return [f"{CONTRACT}: geen versieregel in de bron op {commit[:7]}"]
     try:
-        lijst = haal_lokaal(bron_map, f"{BRON_MAP}/{conformiteit(versie)}", commit)
+        oud = lees_herkomst(root).get("bestanden")
+    except (OSError, ValueError):
+        oud = None
+    inhoud = {CONTRACT: contract}
+    try:
+        for naam in sorted({conformiteit(versie)} | eerdere_lijsten(versie, oud)):
+            inhoud[naam] = haal_lokaal(bron_map, f"{BRON_MAP}/{naam}", commit)
     except NietGevonden as exc:
         return [str(exc)]
     (root / MAP).mkdir(parents=True, exist_ok=True)
     pins: dict[str, dict[str, str]] = {}
-    for naam, data in ((CONTRACT, contract), (conformiteit(versie), lijst)):
+    for naam, data in inhoud.items():
         (root / MAP / naam).write_bytes(data)
         pins[naam] = {"bron_pad": f"{BRON_MAP}/{naam}", "sha256": sha256(data)}
     herkomst = {
